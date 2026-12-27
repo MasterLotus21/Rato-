@@ -292,7 +292,7 @@ function viewModel(eye,at,asp){const V=look(eye,at),W=new Float32Array([V[0],V[4
   ay=clamp(Math.atan2(x,-z),-.25,.25)*(1-q);ap=clamp(Math.atan2(y,Math.hypot(x,z)),-.15,.2)*(1-q)}
  const w=P.nw||0,l=P.lean||0,r=(P.sp||0)*(1-q)*(1-w);
  ay+=BC.sx-w*.45-r*.65;ap+=BC.sy+w*1.05-r*.3;
- const G=M(W,T(px-w*.05-r*.04,py+w*.02-r*.05,pz+w*.1),RY(-ay),RX(ap+k*.25-tilt*.1),RZ(-tilt*.5-l*.25+w*.45+r*.25),RY(Math.PI),T(0,-1.19,-.3));
+ const G=M(W,T(px-w*.05-r*.04,py+w*.02-r*.05,pz+w*.1),RY(-ay),RX(ap+k*.25-tilt*.1),RZ(-tilt*.75-l*.25+w*.45+r*.25),RY(Math.PI),T(0,-1.19,-.3));
  gl.clear(gl.DEPTH_BUFFER_BIT);
  gl.uniformMatrix4fv(pr.u('VP'),false,mul(persp(1.02,asp,.02,20),V));
  gl.uniformMatrix4fv(pr.u('LM'),false,T(9,9,0));
@@ -412,7 +412,7 @@ for(const t of ['touchstart','touchmove','touchend','touchcancel'])addEventListe
 /* MOUSE: o X segue o cursor e o tiro vai para onde ele está. O botão direito aproxima esse ponto
    e, segurado, o mouse gira a tela. O mouse nunca é preso, então funciona no APK e no emulador. */
 const mira={x:.5,y:.5,px:null,py:null,dentro:true,gira:false,alvo:null,mirando:false};let view=null;
-const porCursor=()=>pc&&!padUso&&!travado();
+const porCursor=()=>pc&&!padUso&&!travado()&&!fpOn();
 const marca=e=>{mira.x=clamp(e.clientX/innerWidth,0,1);mira.y=clamp(e.clientY/innerHeight,0,1);mira.dentro=true};
 function ponteiro(e){
  if(!pc&&e.pointerType!='mouse')return;
@@ -421,14 +421,18 @@ function ponteiro(e){
  const solto=e.type=='pointerup'||e.type=='pointercancel';
  /* botões lidos do próprio evento; se o emulador entregar o clique como toque, vale como botão esquerdo */
  const b=e.pointerType=='mouse'?e.buttons:solto?0:e.type=='pointerdown'||e.buttons?1:0;
- const dx=mira.px===null?0:e.clientX-mira.px,dy=mira.py===null?0:e.clientY-mira.py;mira.px=e.clientX;mira.py=e.clientY;
+ let dx=mira.px===null?0:e.clientX-mira.px,dy=mira.py===null?0:e.clientY-mira.py;mira.px=e.clientX;mira.py=e.clientY;
+ /* 1ª pessoa: o movimento do mouse gira a câmera direto */
+ if(play&&fpOn()&&e.type=='pointermove'&&!presa){const mx=e.movementX||0,my=e.movementY||0;
+  if(travado()||mx||my){dx=mx;dy=my}
+  if(Math.abs(dx)<300&&Math.abs(dy)<300)turn(dx,dy*(conf.inv?-1:1),.0028*conf.ms*(on('aim')?.6:1))}
  marca(e);
  keys.Mouse0=play&&b&1?1:0;keys.Mouse2=play&&b&2?1:0;
  if(play&&on('aim')&&mira.mirando&&Math.hypot(dx,dy)<300)turn(dx,dy*(conf.inv?-1:1),.0032*conf.ms);
  if(e.pointerType!='mouse'&&e.type=='pointerdown')e.preventDefault()}
 for(const t of ['pointerdown','pointermove','pointerup','pointercancel'])addEventListener(t,ponteiro,true);
 addEventListener('mouseout',e=>{if(!e.relatedTarget){mira.dentro=false;mira.px=null}});
-function acharAlvo(){const {eye,at,fov,asp,roll}=view,f=norm(sub(at,eye)),rt=norm(cross(f,[0,1,0])),up=cross(rt,f),t=Math.tan(fov/2),sx=(mira.x*2-1)*t*asp,sy=(1-mira.y*2)*t,cr=Math.cos(roll),sr=Math.sin(roll),rX=sx*cr+sy*sr,rY=sy*cr-sx*sr,
+function acharAlvo(cx=mira.x,cy=mira.y){const {eye,at,fov,asp,roll}=view,f=norm(sub(at,eye)),rt=norm(cross(f,[0,1,0])),up=cross(rt,f),t=Math.tan(fov/2),sx=(cx*2-1)*t*asp,sy=(1-cy*2)*t,cr=Math.cos(roll),sr=Math.sin(roll),rX=sx*cr+sy*sr,rY=sy*cr-sx*sr,
   d=norm(f.map((v,i)=>v+rt[i]*rX+up[i]*rY)),min=Math.max(.3,Math.hypot(eye[0]-P.x,eye[2]-P.z)+.6);
  let q;for(let k=min;k<45;k+=.08){q=eye.map((v,i)=>v+d[i]*k);const [x,y,z]=q;
   if(y<=0||Math.abs(x)>=A||Math.abs(z)>=A||roaches.some(o=>y<.8*o.s&&Math.hypot(x-o.x,z-o.z)<.45*o.s)||solids.some(so=>y<so[3].h&&surf(so,x,z).d<0))break}
@@ -485,7 +489,7 @@ addEventListener('keydown',e=>{if(listen){stop(e);if(e.code=='Escape'){listen=nu
  if(e.code=='Space'||(play&&!e.metaKey))e.preventDefault();if(!e.repeat)down(e.code)},true);
 addEventListener('keyup',e=>keys[e.code]=0);
 addEventListener('mousedown',e=>{if(fantasma())return;if(listen&&listen.d=='kb'){if(e.button==0&&e.target.closest?.('#cfg label,#cfg button'))return;stop(e);listenAt=performance.now();assign('Mouse'+e.button)}else if(play&&!e.target.closest?.('button')){if(!travado()&&!$('wrap').classList.contains('toque'))travar();e.preventDefault();down('Mouse'+e.button)}},true);
-addEventListener('mousemove',e=>{if(presa||fantasma())return;mouseX=e.clientX/innerWidth;if(porCursor())return;if(!play||Math.abs(e.movementX)>400||Math.abs(e.movementY)>400)return;if(e.movementX||e.movementY)semToque();turn(e.movementX,e.movementY*(conf.inv?-1:1),.0028*conf.ms*(on('aim')?.6:1))});
+addEventListener('mousemove',e=>{if(presa||fantasma())return;mouseX=e.clientX/innerWidth;if(porCursor()||fpOn()){if(fpOn()&&(e.movementX||e.movementY))semToque();return}if(!play||Math.abs(e.movementX)>400||Math.abs(e.movementY)>400)return;if(e.movementX||e.movementY)semToque();turn(e.movementX,e.movementY*(conf.inv?-1:1),.0028*conf.ms*(on('aim')?.6:1))});
 addEventListener('mouseup',e=>{keys['Mouse'+e.button]=0;if(e.button>2)e.preventDefault()});
 addEventListener('contextmenu',e=>e.preventDefault());
 addEventListener('wheel',e=>{const c=e.deltaY<0?'WheelUp':'WheelDown';if(listen&&listen.d=='kb'){stop(e);assign(c)}else if(play){down(c);setTimeout(()=>keys[c]=0,150)}},{passive:false});
@@ -565,7 +569,9 @@ function testarMouse(){const n={},add=k=>n[k]=(n[k]||0)+1,box=document.createEle
 for(const t of ['pointerdown','pointermove'])addEventListener(t,e=>{if(e.pointerType=='mouse')semToque()},true);
 /* se o mouse não puder ser preso no app, encostar na borda continua girando */
 addEventListener('mouseout',e=>{if(!e.relatedTarget)mouseX=.5});
-const travar=()=>{window.Apk?.prender(false)};
+const travar=()=>{if(!fpOn()){window.Apk?.prender(false);return}
+ if(window.Apk){window.Apk.prender(true);return}
+ try{cv.requestPointerLock?.()?.catch?.(()=>{})}catch{}};
 document.addEventListener('pointerlockerror',()=>noApp||aviso('O navegador não prendeu o mouse. Clique de novo ou abra o arquivo direto no Chrome ou Edge.',6000));
 document.addEventListener('pointerlockchange',()=>{if(!document.pointerLockElement&&play)openCfg()});
 $('go').onclick=e=>{try{ac=ac||new AudioContext();ac.resume()}catch{}if(P.hp<=0||!wave){reset();newWave()}play=true;mouseX=.5;mira.gira=false;$('menu').style.display='none';e?.currentTarget?.blur();if(e?.isTrusted)travar()};
@@ -590,7 +596,7 @@ function bodycam(dt){const ativo=(fpOn()||on('aim'))&&!P.climb,rx=-Math.cos(yaw)
  let off=P.lean*.45;if(solids.some(so=>so[3].h>P.y+1.3&&surf(so,P.x+rx*off,P.z+rz*off).d<.12))off*=.3;
  P.lx=clamp(P.x+rx*off,-A+.3,A-.3)-P.x;P.lz=clamp(P.z+rz*off,-A+.3,A-.3)-P.z;
  /* peso da arma: ela atrasa um pouco quando a câmera vira */
- if(BC.yaw!==null){const dy=Math.atan2(Math.sin(yaw-BC.yaw),Math.cos(yaw-BC.yaw));BC.sx=clamp(BC.sx+dy*.6,-.16,.16);BC.sy=clamp(BC.sy+(pitch-BC.pitch)*.5,-.12,.12)}
+ if(BC.yaw!==null){const dy=Math.atan2(Math.sin(yaw-BC.yaw),Math.cos(yaw-BC.yaw));BC.sx=clamp(BC.sx+dy*.18,-.035,.035);BC.sy=clamp(BC.sy+(pitch-BC.pitch)*.15,-.025,.025)}
  BC.yaw=yaw;BC.pitch=pitch;BC.sx=vai(BC.sx,0,9);BC.sy=vai(BC.sy,0,9);
  const lado=(P.vx||0)*rx+(P.vz||0)*rz,passo=P.slide>0||P.air?0:P.speed||0;
  BC.roll=vai(BC.roll,ativo?P.lean*.13+lado*.008+Math.sin(P.walk)*.012*passo*(P.run?2:1):0,12)}
@@ -611,7 +617,8 @@ function stepClimb(dt){const C=P.climb;C.t+=dt/C.dur;const t=Math.min(1,C.t),up=
  if(t>=1){P.climb=null;P.y=C.h;sound(120,.08,.08,'triangle')}}
 const burst=(x,y,z,c,n)=>{for(let i=0;i<n;i++)bits.push({x,y,z,vx:R()*4-2,vy:R()*3+1,vz:R()*4-2,l:.5+R()*.5,c})};
 function update(dt){
- if(porCursor())mouseJogo(dt);else mira.alvo=null;
+ if(porCursor())mouseJogo(dt);else{mira.alvo=null;mira.mirando=false;
+  if(fpOn()&&!travado()&&!padUso&&mira.dentro&&mira.px!==null){const b=v=>v<.015?-1:v>.985?1:0;yaw-=b(mira.x)*2.2*conf.ms*dt}}
  const fx=Math.sin(yaw),fz=Math.cos(yaw),T0=mira.alvo,ya=T0?Math.atan2(T0[0]-P.x,T0[2]-P.z):yaw;
  mouseFire=on('fire');let ix=mv.x+pm.x+on('right')-on('left'),iy=-mv.y-pm.y+on('up')-on('down');
  yaw+=((keys.ArrowLeft||0)-(keys.ArrowRight||0))*dt*2.4;
@@ -649,6 +656,7 @@ function update(dt){
   if(on('aim')||fpOn()){const vp=pitch-.2;dx=fx*Math.cos(vp);dz=fz*Math.cos(vp);dy=(.28-Math.sin(vp)*7)/6}
   if(best&&!T0)[dx,dy,dz]=best;
   if(T0){const perto=Math.hypot(T0[0]-P.x,T0[2]-P.z)<1.6;[dx,dy,dz]=norm(sub(T0,perto?[P.x+P.lx,my,P.z+P.lz]:[mx,my,mz]))}
+  if(!T0&&!best&&fpOn()&&view){const C=acharAlvo(.5,.5),perto=Math.hypot(C[0]-P.x,C[2]-P.z)<1.6;[dx,dy,dz]=norm(sub(C,perto?[P.x+P.lx,my,P.z+P.lz]:[mx,my,mz]))}
   bullets.push({x:mx,y:my,z:mz,dx,dy,dz,l:1});flashI=4;shake=.04;shot()}
  for(const b of bullets){for(let k=0;k<3&&b.l>0;k++){const s=26*dt/3;b.x+=b.dx*s;b.y+=b.dy*s;b.z+=b.dz*s;
    for(const r of roaches)if(r.hp>0&&Math.hypot(b.x-r.x,b.z-r.z)<.48*r.s&&b.y<.8*r.s){r.hp--;r.hit=.1;b.l=0;burst(b.x,b.y,b.z,[.55,.5,.15],5);if(r.hp<=0){score+=r.s>1.5?50:10;burst(r.x,.3,r.z,[.4,.2,.07],16);sound(150,.2,.12,'sawtooth');if(R()<.12)pickups.push({x:r.x,z:r.z})}break}
