@@ -365,8 +365,8 @@ const label=c=>typeof c=='number'?(['A / ✕','B / ○','X / □','Y / △','LB 
 function assign(v){const m=conf[listen.d],a=listen.a;for(const o in m)if(m[o]===v)m[o]=m[a];m[a]=v;listen=null;save();render(a)}
 function render(focus){const m=conf[tab],kb=tab=='kb';
  $('cfg').innerHTML=`<div><h2>Controles</h2><button data-t="kb" class="${kb?'on':''}">Teclado e mouse</button> <button data-t="pad" class="${kb?'':'on'}">Controle</button>
- <p>${listen?(kb?'Aperte uma tecla, botão do mouse ou role a roda. Esc cancela.':'Aperte um botão do controle.'):(kb?'Toque em um comando para trocar a tecla. O mouse move a mira.':'Analógico esquerdo anda, direito mira. Aperte um botão no controle para ele ser detectado.')}</p>
- ${Object.keys(m).map(a=>`<label>${NAMES[a]}<button data-a="${a}" class="${listen&&listen.a==a?'on':''}">${listen&&listen.a==a?'…':label(m[a])}</button></label>`).join('')}
+ <p>${listen?(kb?'Aperte a tecla que você quer (ou botão direito, do meio ou roda). Para usar o clique esquerdo, clique numa área vazia. Esc cancela.':'Aperte um botão do controle.'):(kb?'Clique num comando e aperte a tecla que você quer. O mouse move a mira.':'Analógico esquerdo anda, direito mira. Aperte um botão no controle para ele ser detectado.')}</p>
+ ${Object.keys(m).map(a=>`<label>${NAMES[a]}<button data-a="${a}" class="${listen&&listen.a==a?'on':''}">${listen&&listen.a==a?'Aperte a tecla…':label(m[a])}</button></label>`).join('')}
  <label>Sensibilidade ${kb?'do mouse':'da mira'}<input type="range" data-s="${kb?'ms':'ps'}" min="0.3" max="2.5" step="0.1" value="${conf[kb?'ms':'ps']}"></label>
  <label><span>Campo de visão (FOV) <b id="fovv">${conf.fov}</b></span><input type="range" data-s="fov" min="70" max="120" step="5" value="${conf.fov}"></label>
  <label>Inverter mira vertical<button data-inv>${conf.inv?'Sim':'Não'}</button></label>
@@ -386,7 +386,7 @@ addEventListener('keydown',e=>{if(listen){stop(e);if(e.code=='Escape'){listen=nu
  if(isOpen())return;
  if(e.code=='Space'||(play&&!e.metaKey))e.preventDefault();if(!e.repeat)down(e.code)},true);
 addEventListener('keyup',e=>keys[e.code]=0);
-addEventListener('mousedown',e=>{if(listen&&listen.d=='kb'){stop(e);listenAt=performance.now();assign('Mouse'+e.button)}else if(play&&e.target==cv){e.preventDefault();down('Mouse'+e.button)}},true);
+addEventListener('mousedown',e=>{if(listen&&listen.d=='kb'){if(e.button==0&&e.target.closest?.('#cfg label,#cfg button'))return;stop(e);listenAt=performance.now();assign('Mouse'+e.button)}else if(play&&e.target==cv){e.preventDefault();down('Mouse'+e.button)}},true);
 addEventListener('mouseup',e=>{keys['Mouse'+e.button]=0;if(e.button>2)e.preventDefault()});
 addEventListener('contextmenu',e=>e.preventDefault());
 addEventListener('wheel',e=>{const c=e.deltaY<0?'WheelUp':'WheelDown';if(listen&&listen.d=='kb'){stop(e);assign(c)}else if(play){down(c);setTimeout(()=>keys[c]=0,150)}},{passive:false});
