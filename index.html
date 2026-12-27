@@ -63,7 +63,7 @@ canvas{display:block;width:100%;height:100%}
 <div id="cross"></div>
 <div id="stick"><div id="knob"></div></div>
 <button id="climb">SUBIR</button><button id="duck">AGACHAR</button><button id="reload">PENTE</button><button id="fire">ATIRAR</button>
-<div id="menu"><div class="studio">MASTERLOTUS</div><h1 id="title">Rato Atirador</h1><div class="by">Um jogo de Carlos Pereira Sales</div><p id="msg">As baratas invadiram o porão.<br>Celular: polegar esquerdo anda, arraste à direita para mirar.<br>PC: WASD, mouse, clique atira, espaço sobe nas caixas, C agacha, R troca o pente.<br>Agache atrás das caixas para se esconder.<br>Pegue o queijo para recuperar vida.</p><button id="go">Jogar</button><button id="credBtn">Créditos</button></div>
+<div id="menu"><div class="studio">MASTERLOTUS</div><h1 id="title">Rato Atirador</h1><div class="by">Um jogo de Carlos Pereira Sales</div><p id="msg">As baratas invadiram o porão.<br>Celular: polegar esquerdo anda, arraste à direita para mirar.<br>PC: WASD, mouse, clique atira, espaço sobe nas caixas, Shift corre, C agacha ou desliza,<br>no celular empurre o analógico todo pra frente para correr, R troca o pente.<br>Agache atrás das caixas para se esconder.<br>Pegue o queijo para recuperar vida.</p><button id="go">Jogar</button><button id="credBtn">Créditos</button></div>
 <div id="cred"><h2>MASTERLOTUS</h2>
 <p><i>CRIAÇÃO E DIREÇÃO</i>Carlos Pereira Sales</p>
 <p><i>ASSISTENTE DE DESENVOLVIMENTO</i>Claude, IA da Anthropic</p>
@@ -199,8 +199,8 @@ const shinF=new Geo().ell([0,-.02,0],[.07,.11,.075],hairC,.022).ell([0,-.14,0],[
 const shinS=new Geo().tube([[0,-.1,0],[0,-.26,0],[0,-LL,0]],t=>.047-.012*t,PINK,9).build();
 const footM=(()=>{const g=new Geo().ell([0,-.012,.04],[.062,.038,.11],PINK);for(let k=-1.5;k<=1.5;k++)g.tube([[k*.03,-.02,.1],[k*.05,-.022,.19],[k*.065,-.045,.26]],t=>.022*(1-t*.65),PINK,6);return g.build()})();
 function drawLegs(root,c,F){const sk={spec:.25,gloss:20};
- [-1,1].forEach((side,i)=>{const ph=P.walk*.75+i*Math.PI,v=P.air?0:P.speed||0,hy=.86-.38*c,hz=-.08,
-  fy=P.air?.24:.07+Math.max(0,Math.cos(ph))*.17*v,fz=hz+(P.air?.08-.16*i:.04+Math.sin(ph)*.25*v),
+ [-1,1].forEach((side,i)=>{const ph=P.walk*.75+i*Math.PI,v=P.air?0:P.speed||0,sl=P.sl||0,big=1+.8*(P.sp||0),hy=.86-.38*c-.12*sl,hz=-.08,
+  fy=P.air?.24:.07+Math.max(0,Math.cos(ph))*.17*v*big*(1-sl)+sl*(.03+.14*i),fz=hz+(P.air?.08-.16*i:.04+Math.sin(ph)*.25*v*big*(1-sl)+sl*(.62-.34*i)),
   dy=fy-hy,dz=fz-hz,d=clamp(Math.hypot(dy,dz),.12,2*LL-.005),a=Math.atan2(dz,-dy),b=Math.acos(d/(2*LL)),t=a+b,n=a-b,
   ky=hy-Math.cos(t)*LL,kz=hz+Math.sin(t)*LL,x=side*.22,sh=M(root,T(x,ky,kz),RX(-n));
   draw(thighM,M(root,T(x,hy,hz),RX(-t)),tPlain,F);draw(shinF,sh,tPlain,F);draw(shinS,sh,tSkin,sk);
@@ -216,7 +216,8 @@ function drawFace(head){const lid=Math.max(X.shut,X.angry*.35,(time%3.7)<.12?1:0
  [-1,1].forEach((s,i)=>{if(lid>.05)draw(eyelids[i],M(head,T(0,.055*(1-lid),0)),tPlain,{spec:.05});
   draw(browM[i],M(head,T(s*.2,.925-.022*X.angry+.015*X.shut,.875),RY(s*.55),RZ(s*(X.angry*.5-X.shut*.35))),tPlain,{spec:.1})});
  const o=X.open;if(o>.05){draw(mouthM,M(head,T(0,.55-.02*o,1.08),S(1,o,1)),tPlain,{spec:.5,gloss:40});draw(teethM,M(head,T(0,.565,1.155)),tPlain,{spec:.8,gloss:50});draw(jawM,M(head,T(0,.535-.085*o,1.07),RX(.35*o)),tPlain,{spec:.1})}}
-function mood(dt){const fire=P.hold>.4&&P.cool>0,hurt=P.hurt>.25,k=1-Math.exp(-dt*18);
+function mood(dt){P.sp=(P.sp||0)+((P.run&&!(P.hold>0)?1:0)-(P.sp||0))*Math.min(1,dt*10);P.sl=(P.sl||0)+((P.slide>0?1:0)-(P.sl||0))*Math.min(1,dt*14);
+ const fire=P.hold>.4&&P.cool>0,hurt=P.hurt>.25,k=1-Math.exp(-dt*18);
  X.angry+=((fire?1:P.hold>0?.6:0)-X.angry)*k;X.shut+=((hurt?1:0)-X.shut)*k;
  X.open+=((hurt?1:fire?.7+Math.sin(time*38)*.3:P.climb?.5:P.load>0?.25:0)-X.open)*k}
 /* rifle: metal, madeira, pente curvo e braços que seguram */
@@ -352,8 +353,9 @@ $('reload').addEventListener('pointerdown',reload);addEventListener('keydown',e=
 $('climb').addEventListener('pointerdown',startClimb);addEventListener('keydown',e=>{if(e.code=='Space'&&!e.repeat)startClimb()});
 let duck=false;
 const setDuck=v=>{duck=v;$('duck').textContent=v?'LEVANTAR':'AGACHAR'};
-$('duck').addEventListener('pointerdown',()=>setDuck(!duck));
-addEventListener('keydown',e=>{if(e.code=='KeyC'&&!e.repeat)setDuck(!duck)});
+function pressDuck(){if(play&&P.run&&!P.air&&!P.climb&&!(P.slide>0)&&P.slcd<=0){P.slide=.8;P.slcd=1.3;const v=Math.hypot(P.vx,P.vz)||1;P.vx*=11/v;P.vz*=11/v;setDuck(true);sound(170,.5,.07,'sawtooth')}else{P.slide=0;setDuck(!duck)}}
+$('duck').addEventListener('pointerdown',pressDuck);
+addEventListener('keydown',e=>{if(e.code=='KeyC'&&!e.repeat)pressDuck()});
 /* há caixa/lata perto do rato entre ele e a barata? */
 function hidden(r){if(!(P.c>.6||(P.w>.6&&!(P.hold>0))))return false;const dx=r.x-P.x,dz=r.z-P.z,d=Math.hypot(dx,dz);if(d<1.3)return false;
  return solids.some(([x,z,s])=>{const t=clamp(((x-P.x)*dx+(z-P.z)*dz)/(d*d),0,1);return Math.hypot(x-P.x,z-P.z)<s+1.7&&Math.hypot(P.x+dx*t-x,P.z+dz*t-z)<s*.95})}
@@ -374,7 +376,7 @@ function collide(o,r,y=0){for(const so of solids){if(so[3].h<=y+.25)continue;con
 const ground=(x,z,y)=>solids.reduce((g,so)=>so[3].h<=y+.3&&so[3].h>g&&surf(so,x,z).d<.3?so[3].h:g,0);
 function startClimb(){if(!play||P.climb||P.air)return;let hit=null;for(const so of solids){const h=so[3].h;if(h<=P.y+.25||h-P.y>3.2)continue;const q=surf(so,P.x,P.z);if(q.d<1.1&&(!hit||q.d<hit.q.d))hit={q,h}}
  if(!hit)return;const {q,h}=hit,k=q.d+.6;
- P.climb={t:0,dur:.45+(h-P.y)*.2,x0:P.x,y0:P.y,z0:P.z,x1:P.x-q.nx*k,z1:P.z-q.nz*k,h};P.w=0;heading=Math.atan2(-q.nx,-q.nz);setDuck(false);sound(220,.12,.06,'triangle')}
+ P.slide=0;P.vx=P.vz=0;P.climb={t:0,dur:.45+(h-P.y)*.2,x0:P.x,y0:P.y,z0:P.z,x1:P.x-q.nx*k,z1:P.z-q.nz*k,h};P.w=0;heading=Math.atan2(-q.nx,-q.nz);setDuck(false);sound(220,.12,.06,'triangle')}
 function stepClimb(dt){const C=P.climb;C.t+=dt/C.dur;const t=Math.min(1,C.t),up=ease(0,.72,t),fw=ease(.6,1,t);
  P.y=C.y0+(C.h-C.y0)*up+Math.sin(fw*Math.PI)*.12;P.x=C.x0+(C.x1-C.x0)*fw;P.z=C.z0+(C.z1-C.z0)*fw;P.speed=.8;P.walk+=dt*11;P.vy=0;P.w=0;P.c=0;
  if(t>=1){P.climb=null;P.y=C.h;sound(120,.08,.08,'triangle')}}
@@ -385,9 +387,14 @@ function update(dt){
  yaw+=((keys.ArrowLeft||0)-(keys.ArrowRight||0))*dt*2.4;
  const l=Math.max(1,Math.hypot(ix,iy));ix/=l;iy/=l;
  if(P.climb){stepClimb(dt)}else{
- P.x+=(fx*iy-fz*ix)*(4.6-2.4*(P.c||0))*dt;P.z+=(fz*iy+fx*ix)*(4.6-2.4*(P.c||0))*dt;P.speed=Math.hypot(ix,iy);P.walk+=dt*P.speed*13;
+ /* corrida, embalo e deslize */
+ const mag=Math.hypot(ix,iy),run=iy>.6&&!duck&&!(firing||mouseFire||keys.KeyF)&&((-mv.y>.85)||keys.ShiftLeft||keys.ShiftRight);
+ P.run=run&&mag>.5;P.slcd=(P.slcd||0)-dt;P.vx??=0;P.vz??=0;
+ if(P.slide>0){P.slide-=dt;const f=Math.exp(-dt*1.6);P.vx*=f;P.vz*=f;if(R()<dt*30)burst(P.x,P.y+.05,P.z,[.55,.42,.28],1)}
+ else{const v=P.run?7.4:4.3-2.1*(P.c||0),k=1-Math.exp(-dt*(mag?9:14));P.vx+=((fx*iy-fz*ix)*v-P.vx)*k;P.vz+=((fz*iy+fx*ix)*v-P.vz)*k}
+ P.x+=P.vx*dt;P.z+=P.vz*dt;const vel=Math.hypot(P.vx,P.vz);P.speed=Math.min(1,vel/4.3);P.walk+=dt*vel*2.7;
  const gy=ground(P.x,P.z,P.y);P.vy-=15*dt;P.y+=P.vy*dt;if(P.y<=gy){P.y=gy;P.vy=0}P.air=P.y>gy+.05;collide(P,.55,P.y);}
- const shooting=!P.climb&&(firing||mouseFire||keys.KeyF),goal=shooting||!P.speed?(shooting?yaw:heading):Math.atan2(fx*iy-fz*ix,fz*iy+fx*ix);
+ const shooting=!P.climb&&(firing||mouseFire||keys.KeyF),goal=P.slide>0&&!shooting?Math.atan2(P.vx,P.vz):shooting||!P.speed?(shooting?yaw:heading):Math.atan2(fx*iy-fz*ix,fz*iy+fx*ix);
  const cv2=P.speed<(P.w>.5?.35:.1)&&!P.air&&!P.climb?nearCover():null;let face2=goal,rel=0;
  if(cv2){P.n=cv2;face2=Math.atan2(cv2[0],cv2[1]);
   if(shooting){const r=Math.atan2(Math.sin(yaw-face2),Math.cos(yaw-face2));if(Math.abs(r)>2.4)face2=yaw}}
@@ -399,7 +406,7 @@ function update(dt){
  P.aim=(P.aim||0)+((P.hold>0?1:0)-(P.aim||0))*Math.min(1,dt*16);
  rel=shooting||P.hold>0?Math.atan2(Math.sin(yaw-heading),Math.cos(yaw-heading)):0;
  P.rel=(P.rel||0)+(clamp(rel,-2.4,2.4)-(P.rel||0))*Math.min(1,dt*18);
- P.cool-=dt;P.hurt-=dt;P.c=(P.c||0)+((duck&&!shooting?1:0)-(P.c||0))*Math.min(1,dt*14);
+ P.cool-=dt;P.hurt-=dt;P.c=(P.c||0)+(((duck&&!shooting)||P.slide>0?1:0)-(P.c||0))*Math.min(1,dt*14);
  P.ammo??=30;stepLoad(dt);if(P.ammo<=0)reload();
  if(shooting&&P.cool<=0&&!(P.load>0)&&P.ammo>0){P.cool=.1;P.ammo--;J.kick[1]+=2.6;drop(shellM,.45,.12,1.44-.38*P.c,2+R(),1.2+R(),3,1800);const mx=P.x+fx*1.05,mz=P.z+fz*1.05,my=P.y+1.44-.38*P.c;
   let best=null,bd=.22,dx=fx,dy=-.04,dz=fz;
@@ -432,10 +439,10 @@ function draw(mesh,m,t=tPlain,o){gl.uniformMatrix4fv(pr.u('Mo'),false,m);gl.bind
 function world(){
  for(const s of scene)draw(s.mesh,s.m,s.t,s.o);
  const bob=Math.abs(Math.sin(P.walk))*.05*P.speed,rat=M(T(P.x,P.y+bob,P.z),RY(heading)),breathe=1+Math.sin(time*5)*.008,F={fur:26,spec:.06,gloss:10};
- const c=P.c||0,w=P.w||0,aim=P.aim||0,rl=P.rel||0,n=P.n||[0,0,0],
+ const sp=P.sp||0,sl=P.sl||0,c=P.c||0,w=P.w||0,aim=P.aim||0,rl=P.rel||0,n=P.n||[0,0,0],
   root=M(T(-n[0]*n[2]*w,0,-n[1]*n[2]*w),rat),
-  up=M(root,T(0,LIFT-.38*c+J.bob[0],0),T(0,.57,0),RX(.3*c+J.lean[0]-.12*w),RY(rl*.35+Math.sin(P.walk)*.12*P.speed),RZ(J.roll[0]),T(0,-.57,0)),
-  arms=M(up,T(0,1.3,0),RY(rl*.65),RX(-1.1*Math.max(P.tuck||0,P.climb?1:0)-.75*w*(1-aim)*(P.load>0?0:1)+Math.sin(P.walk*2)*.07*P.speed),T(0,-1.3,0));
+  up=M(root,T(0,LIFT-.38*c-.14*sl+J.bob[0],0),T(0,.57,0),RX(.3*c+J.lean[0]-.12*w-1.2*sl+.28*sp),RY(rl*.35+Math.sin(P.walk)*.12*P.speed),RZ(J.roll[0]),T(0,-.57,0)),
+  arms=M(up,T(0,1.3,0),RY(rl*.65+.75*sp),RX(.2*sp+.4*sl),RX(-1.1*Math.max(P.tuck||0,P.climb?1:0)-.75*w*(1-aim)*(P.load>0?0:1)+Math.sin(P.walk*2)*.07*P.speed),T(0,-1.3,0));
  draw(body,M(up,T(0,1,0),S(breathe*.9,1,breathe*.92),T(0,-1,0)),tPlain,F);draw(faceM,M(up,T(0,1.03,-.72)),tPlain,{spec:.9,gloss:90});
  drawLegs(root,c,F);drawFace(M(up,T(0,1.03,-.72)));
  draw(tail,I(),tSkin,{spec:.3,gloss:20,bump:.02}); const t=P.load||0,k=J.kick[0],tilt=ease(0,.2,t)*(1-ease(1.4,RELOAD,t)),
@@ -470,7 +477,7 @@ function frame(now){
  gl.enable(gl.DEPTH_TEST);gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);gl.viewport(0,0,SMS,SMS);gl.clear(gl.DEPTH_BUFFER_BIT);
  pr=depth;gl.useProgram(pr.p);gl.uniformMatrix4fv(pr.u('VP'),false,LM);gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(1.5,2);world();gl.disable(gl.POLYGON_OFFSET_FILL);
  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,W,H);gl.clearColor(.03,.022,.02,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
- pr=main;gl.useProgram(pr.p);const asp=W/H,fov=asp<1?1.35:1.05;
+ pr=main;gl.useProgram(pr.p);const asp=W/H,fov=(asp<1?1.35:1.05)+.13*(P.sp||0)+.16*(P.sl||0);
  gl.uniformMatrix4fv(pr.u('VP'),false,mul(persp(fov,asp,.1,80),look(eye,at)));gl.uniformMatrix4fv(pr.u('LM'),false,LM);gl.uniform1i(pr.u('T'),0);gl.uniform1i(pr.u('SM'),1);gl.uniform3fv(pr.u('eye'),eye);gl.uniform3fv(pr.u('lamp'),LAMP);gl.uniform1f(pr.u('furLen'),1);
  gl.uniform3f(pr.u('flash'),P.x+Math.sin(heading)*.9,P.y+1.45,P.z+Math.cos(heading)*.9);gl.uniform1f(pr.u('flashI'),flashI);
  world();
