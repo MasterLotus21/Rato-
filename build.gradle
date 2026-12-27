@@ -1,0 +1,35 @@
+buildscript {
+    repositories { google(); mavenCentral() }
+    dependencies { classpath 'com.android.tools.build:gradle:8.7.3' }
+}
+apply plugin: 'com.android.application'
+repositories { google(); mavenCentral() }
+
+android {
+    namespace 'br.rato.atirador'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'br.rato.atirador'
+        minSdk 24
+        targetSdk 34
+        versionCode((findProperty('verCode') ?: '1').toInteger())
+        versionName "1.${versionCode}"
+        buildConfigField 'String', 'REPO', "\"${System.getenv('GITHUB_REPOSITORY') ?: ''}\""
+    }
+    buildFeatures { buildConfig true }
+    signingConfigs {
+        release {
+            storeFile file('release.p12')
+            storeType 'pkcs12'
+            storePassword System.getenv('KS_PASS')
+            keyAlias 'rato'
+            keyPassword System.getenv('KS_PASS')
+        }
+    }
+    buildTypes { release { signingConfig signingConfigs.release } }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    lint { checkReleaseBuilds false }
+}
