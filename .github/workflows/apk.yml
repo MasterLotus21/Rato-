@@ -1,0 +1,40 @@
+name: Gerar APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    env:
+      KS_B64: ${{ secrets.KEYSTORE_B64 }}
+      KS_PASS: ${{ secrets.KEYSTORE_PASS }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Organizar arquivos
+        run: |
+          test -n "$KS_B64" || { echo "Falta o secret KEYSTORE_B64"; exit 1; }
+          mkdir -p src/main/assets src/main/java/br/rato/atirador src/main/res/drawable
+          cp index.html src/main/assets/
+          cp MainActivity.java src/main/java/br/rato/atirador/
+          cp AndroidManifest.xml src/main/
+          cp icon.xml src/main/res/drawable/
+          echo "rootProject.name = 'rato'" > settings.gradle
+          echo "$KS_B64" | base64 -d > release.p12
+      - name: Compilar
+        run: gradle assembleRelease -PverCode=${{ github.run_number }}
+      - name: Publicar versão
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp build/outputs/apk/release/*.apk RatoAtirador.apk
+          gh release create "v${{ github.run_number }}" RatoAtirador.apk --title "Versão ${{ github.run_number }}" --notes "APK do Rato Atirador" --latest
