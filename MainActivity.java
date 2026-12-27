@@ -6,8 +6,12 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Bundle;
+import android.view.InputDevice;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.widget.Toast;
@@ -24,6 +28,7 @@ import java.net.URL;
 public class MainActivity extends Activity {
     private WebView web;
     private volatile String current = "";
+    private int botoes; // botoes do mouse apertados
 
     @Override
     protected void onCreate(Bundle state) {
@@ -35,9 +40,66 @@ public class MainActivity extends Activity {
         s.setDomStorageEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);
         setContentView(web);
+        // o jogo chama Apk.prender(true/false) para prender ou soltar o mouse
+        web.addJavascriptInterface(new Object() {
+            @JavascriptInterface
+            public void prender(boolean sim) {
+                runOnUiThread(() -> {
+                    if (sim) {
+                        web.setFocusableInTouchMode(true);
+                        web.requestFocus();
+                        web.requestPointerCapture();
+                    } else {
+                        web.releasePointerCapture();
+                    }
+                });
+            }
+        }, "Apk");
+        web.setOnCapturedPointerListener((view, e) -> mouse(e));
         loadGame();
         updateGame();
         checkUpdate();
+    }
+
+    /** Mouse preso: repassa movimento, botoes e rodinha para o jogo. */
+    private boolean mouse(MotionEvent e) {
+        if (!e.isFromSource(InputDevice.SOURCE_MOUSE_RELATIVE)) return false;
+        if (e.getActionMasked() == MotionEvent.ACTION_SCROLL) {
+            float v = e.getAxisValue(MotionEvent.AXIS_VSCROLL);
+            if (v != 0) js("roda(" + (v > 0 ? -1 : 1) + ")");
+            return true;
+        }
+        float dx = e.getX(), dy = e.getY();
+        for (int i = 0; i < e.getHistorySize(); i++) {
+            dx += e.getHistoricalX(i);
+            dy += e.getHistoricalY(i);
+        }
+        float d = getResources().getDisplayMetrics().density;
+        if (dx != 0 || dy != 0) js("mover(" + (dx / d) + "," + (dy / d) + ")");
+        int agora = e.getButtonState();
+        int[] bits = {MotionEvent.BUTTON_PRIMARY, MotionEvent.BUTTON_TERTIARY, MotionEvent.BUTTON_SECONDARY};
+        for (int i = 0; i < bits.length; i++) { // 0 esquerdo, 1 meio, 2 direito
+            if (((agora ^ botoes) & bits[i]) != 0) js("botao(" + i + "," + ((agora & bits[i]) != 0) + ")");
+        }
+        botoes = agora;
+        return true;
+    }
+
+    private void js(String chamada) {
+        web.evaluateJavascript("window.apkMouse&&apkMouse." + chamada, null);
+    }
+
+    @Override
+    public void onPointerCaptureChanged(boolean preso) {
+        botoes = 0;
+        js("preso(" + preso + ")");
+    }
+
+    /** O Android transforma o botao direito em "Voltar"; no jogo ele e a mira. */
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent e) {
+        if (e.getKeyCode() == KeyEvent.KEYCODE_BACK && e.isFromSource(InputDevice.SOURCE_MOUSE)) return true;
+        return super.dispatchKeyEvent(e);
     }
 
     /** Abre o jogo baixado por ultimo; se nao houver, o que veio no APK. */
