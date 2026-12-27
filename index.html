@@ -17,8 +17,8 @@ canvas{display:block;width:100%;height:100%}
 #vig{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.6));transition:box-shadow .3s}
 #hud{position:fixed;left:0;right:0;top:0;padding:calc(10px + env(safe-area-inset-top)) 16px 0;display:flex;justify-content:space-between;gap:12px;pointer-events:none;text-shadow:0 1px 4px #000}
 #bar{width:130px;height:9px;background:#0008;border-radius:5px;margin-top:5px;overflow:hidden}#hp{height:100%;width:100%;background:#d9503f}
-#cross{position:fixed;width:26px;height:26px;margin:-13px;left:50%;top:42%;pointer-events:none;transition:transform .08s}
-#cross:before,#cross:after{content:'';position:absolute;left:50%;top:0;width:3px;height:100%;margin-left:-1.5px;border-radius:2px;background:#fff2cc;box-shadow:0 0 3px #000;transform:rotate(45deg)}
+#cross{position:fixed;width:14px;height:14px;margin:-7px;left:50%;top:42%;pointer-events:none;transition:transform .08s}
+#cross:before,#cross:after{content:'';position:absolute;left:50%;top:0;width:2px;height:100%;margin-left:-1px;border-radius:2px;background:#fff2cc;box-shadow:0 0 3px #000;transform:rotate(45deg)}
 #cross:after{transform:rotate(-45deg)}
 #fire,#climb,#duck,#reload{position:fixed;border-radius:50%;border:2px solid #ffe2a866;background:#b4481f88;color:#fff;font:700 14px system-ui;right:calc(20px + env(safe-area-inset-right));bottom:calc(36px + env(safe-area-inset-bottom));width:88px;height:88px;touch-action:none}
 #jump{bottom:calc(138px + env(safe-area-inset-bottom));width:62px;height:62px;background:#0007}
@@ -314,7 +314,18 @@ let P,roaches,bullets,bits,pickups,wave,score,play=false,yaw=Math.PI,pitch=.26,f
 function reset(){P={x:0,y:0,z:4,vy:0,hp:100,ammo:30,load:0,walk:0,speed:0,cool:0,hurt:0};roaches=[];bullets=[];bits=[];props=[];pickups=[{x:-3,z:-2},{x:8,z:2}];wave=0;score=0;yaw=heading=Math.PI;cam=null}
 reset();
 function newWave(){wave++;for(let i=0;i<Math.min(10,2+wave);i++){const s=R()*4|0,u=R()*26-13;const [x,z]=[[u,-14.5],[u,14.5],[-14.5,u],[14.5,u]][s];roaches.push({x,z,a:0,s:.8+R()*.5+(wave>2&&!i?1:0),v:1.2+R()*.6+Math.min(wave,8)*.1,ph:R()*9,hit:0})}for(const r of roaches)r.hp=r.s>1.5?8:2}
-let ac;function sound(f,d,v,type='square'){if(!ac)return;const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(40,t+d);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(ac.destination);o.start();o.stop(t+d)}
+let ac,akBuf,akOut;
+/* tiro de AK: estalo, corpo grave, batida do ferrolho e eco do porão */
+function shot(){if(!ac)return;
+ if(!akBuf){const sr=ac.sampleRate,n=sr*.6|0;akBuf=ac.createBuffer(1,n,sr);const d=akBuf.getChannelData(0);let lo=0,far=0,ph=0;
+  for(let i=0;i<n;i++){const t=i/sr,w=R()*2-1;lo+=(w-lo)*.13;far+=(w-far)*.05;ph+=TAU*(52+130*Math.exp(-t/.025))/sr;
+   let v=w*Math.exp(-t/.011)*1.3+lo*Math.exp(-t/.065)*2.2+Math.sin(ph)*Math.exp(-t/.07)*1.1+far*Math.exp(-t/.2)*1.2;
+   if(t>.048)v+=(Math.sin(TAU*2300*t)+Math.sin(TAU*3700*t)*.6)*Math.exp(-(t-.048)/.007)*.16;
+   if(t>.085)v+=lo*Math.exp(-(t-.085)/.05)*.7;
+   d[i]=Math.tanh(v*1.7)*Math.min(1,(n-i)/(sr*.05))}
+  akOut=ac.createDynamicsCompressor();akOut.connect(ac.destination)}
+ const src=ac.createBufferSource(),g=ac.createGain();src.buffer=akBuf;src.playbackRate.value=.95+R()*.1;g.gain.value=.5;src.connect(g).connect(akOut);src.start()}
+function sound(f,d,v,type='square'){if(!ac)return;const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(40,t+d);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(ac.destination);o.start();o.stop(t+d)}
 /* ---------- orientação ---------- */
 let rot=false;
 const pt=e=>rot?[e.clientY,innerWidth-e.clientX]:[e.clientX,e.clientY];
@@ -390,11 +401,11 @@ function update(dt){
  P.rel=(P.rel||0)+(clamp(rel,-2.4,2.4)-(P.rel||0))*Math.min(1,dt*18);
  P.cool-=dt;P.hurt-=dt;P.c=(P.c||0)+((duck&&!shooting?1:0)-(P.c||0))*Math.min(1,dt*14);
  P.ammo??=30;stepLoad(dt);if(P.ammo<=0)reload();
- if(shooting&&P.cool<=0&&!(P.load>0)&&P.ammo>0){P.cool=.14;P.ammo--;J.kick[1]+=2.6;drop(shellM,.45,.12,1.44-.38*P.c,2+R(),1.2+R(),3,1800);const mx=P.x+fx*1.05,mz=P.z+fz*1.05,my=P.y+1.44-.38*P.c;
+ if(shooting&&P.cool<=0&&!(P.load>0)&&P.ammo>0){P.cool=.1;P.ammo--;J.kick[1]+=2.6;drop(shellM,.45,.12,1.44-.38*P.c,2+R(),1.2+R(),3,1800);const mx=P.x+fx*1.05,mz=P.z+fz*1.05,my=P.y+1.44-.38*P.c;
   let best=null,bd=.22,dx=fx,dy=-.04,dz=fz;
   for(const r of roaches){const vx=r.x-mx,vz=r.z-mz,d=Math.hypot(vx,vz),a=Math.acos(clamp((vx*fx+vz*fz)/(d||1),-1,1));if(a<bd&&d<18){bd=a;best=[vx/d,(.22*r.s-my)/d,vz/d]}}
   if(best)[dx,dy,dz]=best;
-  bullets.push({x:mx,y:my,z:mz,dx,dy,dz,l:1});flashI=4;shake=.04;sound(320,.09,.07)}
+  bullets.push({x:mx,y:my,z:mz,dx,dy,dz,l:1});flashI=4;shake=.04;shot()}
  for(const b of bullets){for(let k=0;k<3&&b.l>0;k++){const s=26*dt/3;b.x+=b.dx*s;b.y+=b.dy*s;b.z+=b.dz*s;
    for(const r of roaches)if(r.hp>0&&Math.hypot(b.x-r.x,b.z-r.z)<.48*r.s&&b.y<.8*r.s){r.hp--;r.hit=.1;b.l=0;burst(b.x,b.y,b.z,[.55,.5,.15],5);if(r.hp<=0){score+=r.s>1.5?50:10;burst(r.x,.3,r.z,[.4,.2,.07],16);sound(150,.2,.12,'sawtooth');if(R()<.12)pickups.push({x:r.x,z:r.z})}break}
    if(b.l>0&&(b.y<0||Math.abs(b.x)>A||Math.abs(b.z)>A||solids.some(so=>b.y<so[3].h&&surf(so,b.x,b.z).d<0))){b.l=0;burst(b.x,Math.max(b.y,.05),b.z,[1,.65,.25],4)}}
@@ -436,7 +447,7 @@ function world(){
  for(const [a,m] of A2){draw(a.fur,m,tPlain,F);draw(a.skin,m,tSkin,{spec:.25,gloss:20})}
  if(t>.7&&t<1.3){const d=armL.h.map((v,i)=>v-armL.sh[i]),co=Math.cos(th),si=Math.sin(th),u=ease(1.05,1.3,t),h=[armL.sh[0]+d[0],armL.sh[1]+d[1]*co-d[2]*si,armL.sh[2]+d[1]*si+d[2]*co],to=[0,1.08,.49];
   draw(magM,M(arms,T(...h.map((v,i)=>v+(to[i]-v)*u))),tPlain,{spec:.9,gloss:45})}
- if(P.cool>.09&&play)draw(flashM,M(G,T(0,1.19,1.24),RZ(time*40)),tPlain,{glow:14});
+ if(P.cool>.06&&play)draw(flashM,M(G,T(0,1.19,1.24),RZ(time*40)),tPlain,{glow:14});
  for(const o of props)draw(o.m,M(T(o.x,o.y,o.z),RY(o.a),RX(o.r)),tPlain,{spec:1.4,gloss:50});
  for(const e of ears)draw(e.m,M(up,T(e.s*.135,1.85,.04),RY(e.s*.3),RZ(-e.s*.5+J.earZ[0]*.4),RX(-.15+J.earX[0]*.45)),tPlain,{spec:.15,gloss:15});
  for(const r of roaches){const m=M(T(r.x,0,r.z),RY(r.a),S(r.s)),o={spec:1.6,gloss:70,tint:r.hit>0?[4,3,2]:[1,1,1]};draw(roachB,m,tPlain,o);roachL.forEach((g,k)=>draw(g,M(m,RY(Math.sin(r.ph*7+k*Math.PI)*.22)),tPlain,o))}
@@ -469,7 +480,7 @@ function frame(now){
  for(const b of bits)draw(bit,M(T(b.x,b.y,b.z),RY(b.l*9),RX(b.l*13)),tPlain,{tint:b.c,glow:b.c[0]>.9?6:0});
  for(const d of dust)draw(mote,T(P.x+d[0]+Math.sin(time*.3+d[3])*.5,(d[1]+time*.06)%5,P.z+d[2]+Math.cos(time*.25+d[3])*.5),tPlain,{glow:1.5});
  $('hp').style.width=P.hp+'%';$('info').textContent=!wave?'':P.rest>0?`Descanse! Próxima onda em ${Math.ceil(P.rest)}s`:`${P.load>0?'Recarregando':'Balas '+(P.ammo??30)+'/30'} · Onda ${wave} · ${score} pts · ${roaches.length} baratas${roaches.length&&roaches.every(hidden)?' · Escondido':''}`;
- $('vig').style.boxShadow=P.hurt>.4?'inset 0 0 90px #c0180088':'none';$('cross').style.display=wave?'':'none';$('cross').style.transform=P.cool>.07?'scale(1.35)':'';
+ $('vig').style.boxShadow=P.hurt>.4?'inset 0 0 90px #c0180088':'none';$('cross').style.display=wave?'':'none';$('cross').style.transform=P.cool>.05?'scale(1.25)':'';
  requestAnimationFrame(frame)}
 layout();
 window.claude?.hot?.snapshot(()=>({P,wave,score,roaches,pickups,yaw}));
