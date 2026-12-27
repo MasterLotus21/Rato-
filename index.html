@@ -232,7 +232,7 @@ const dust=Array.from({length:70},()=>[R()*14-7,R()*5,R()*14-7,R()*9]),mote=new 
 let P,roaches,bullets,bits,pickups,wave,score,play=false,yaw=Math.PI,pitch=.26,flashI=0,time=0,shake=0,heading=Math.PI,cam=null;
 function reset(){P={x:0,y:0,z:4,vy:0,hp:100,walk:0,speed:0,cool:0,hurt:0};roaches=[];bullets=[];bits=[];pickups=[{x:-3,z:-2},{x:8,z:2}];wave=0;score=0;yaw=heading=Math.PI;cam=null}
 reset();
-function newWave(){wave++;for(let i=0;i<3+wave*2;i++){const s=R()*4|0,u=R()*26-13;const [x,z]=[[u,-14.5],[u,14.5],[-14.5,u],[14.5,u]][s];roaches.push({x,z,a:0,s:.8+R()*.5+(wave>2&&!i?1:0),v:1.6+R()+wave*.18,ph:R()*9,hit:0})}for(const r of roaches)r.hp=r.s>1.5?8:2}
+function newWave(){wave++;for(let i=0;i<Math.min(10,2+wave);i++){const s=R()*4|0,u=R()*26-13;const [x,z]=[[u,-14.5],[u,14.5],[-14.5,u],[14.5,u]][s];roaches.push({x,z,a:0,s:.8+R()*.5+(wave>2&&!i?1:0),v:1.2+R()*.6+Math.min(wave,8)*.1,ph:R()*9,hit:0})}for(const r of roaches)r.hp=r.s>1.5?8:2}
 let ac;function sound(f,d,v,type='square'){if(!ac)return;const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(40,t+d);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(ac.destination);o.start();o.stop(t+d)}
 /* ---------- orientação ---------- */
 let rot=false;
@@ -290,7 +290,10 @@ function update(dt){
   for(const o of roaches)if(o!==r){const ox=r.x-o.x,oz=r.z-o.z,q=Math.hypot(ox,oz);if(q<.7&&q>0){r.x+=ox/q*dt;r.z+=oz/q*dt}}
   collide(r,.3*r.s);if(near&&P.y<.4&&P.hurt<=0){P.hp-=8*r.s;P.hurt=.7;shake=.15;sound(90,.25,.2)}}
  pickups=pickups.filter(c=>{if(P.hp<100&&Math.hypot(P.x-c.x,P.z-c.z)<.9){P.hp=Math.min(100,P.hp+30);sound(900,.2,.08,'sine');return false}return true});
- if(!roaches.length){newWave();if(R()<.8)pickups.push({x:R()*20-10,z:R()*20-10});P.hp=Math.min(100,P.hp+10)}
+ /* descanso entre as ondas */
+ if(!roaches.length){
+  if(!(P.rest>0)){P.rest=8;if(R()<.8)pickups.push({x:R()*20-10,z:R()*20-10});P.hp=Math.min(100,P.hp+10)}
+  else if((P.rest-=dt)<=0){P.rest=0;newWave()}}
  if(P.hp<=0){P.hp=0;play=false;mouseFire=firing=false;document.exitPointerLock?.();$('title').textContent='Fim de jogo';$('msg').textContent=`Você chegou à onda ${wave} com ${score} pontos.`;$('go').textContent='Jogar de novo';$('menu').style.display='flex'}}
 /* ---------- desenho ---------- */
 let pr,res=2;
@@ -334,7 +337,7 @@ function frame(now){
  for(const b of bullets)draw(bulletM,M(T(b.x,b.y,b.z),RY(Math.atan2(b.dx,b.dz)),RX(-Math.asin(b.dy))),tPlain,{glow:14});
  for(const b of bits)draw(bit,M(T(b.x,b.y,b.z),RY(b.l*9),RX(b.l*13)),tPlain,{tint:b.c,glow:b.c[0]>.9?6:0});
  for(const d of dust)draw(mote,T(P.x+d[0]+Math.sin(time*.3+d[3])*.5,(d[1]+time*.06)%5,P.z+d[2]+Math.cos(time*.25+d[3])*.5),tPlain,{glow:1.5});
- $('hp').style.width=P.hp+'%';$('info').textContent=wave?`Onda ${wave} · ${score} pts · ${roaches.length} baratas`:'';
+ $('hp').style.width=P.hp+'%';$('info').textContent=!wave?'':P.rest>0?`Descanse! Próxima onda em ${Math.ceil(P.rest)}s`:`Onda ${wave} · ${score} pts · ${roaches.length} baratas`;
  $('vig').style.boxShadow=P.hurt>.4?'inset 0 0 90px #c0180088':'none';$('cross').style.display=wave?'':'none';
  requestAnimationFrame(frame)}
 layout();

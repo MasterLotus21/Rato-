@@ -10,7 +10,7 @@ android {
     compileSdk 35
     defaultConfig {
         applicationId 'br.rato.atirador'
-        minSdk 24
+        minSdk 26
         targetSdk 34
         versionCode((findProperty('verCode') ?: '1').toInteger())
         versionName "1.${versionCode}"
@@ -32,4 +32,10 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
     lint { checkReleaseBuilds false }
+}
+
+// foto do icone: copiada para os recursos antes de compilar
+copy {
+    from 'rato.png'
+    into 'src/main/res/drawable-nodpi'
 }
