@@ -370,7 +370,13 @@ const keys={},mv={x:0,y:0};let firing=false,mouseFire=false,moveId=null,lookId=n
 const DEF={kb:{up:'KeyW',down:'KeyS',left:'KeyA',right:'KeyD',run:'ShiftLeft',fire:'Mouse0',aim:'Mouse2',climb:'Space',duck:'KeyC',reload:'KeyR',pause:'KeyP',view:'KeyV'},
  pad:{fire:7,aim:6,climb:0,duck:1,reload:2,run:4,pause:9,view:11},ms:1,ps:1,inv:false,assist:true,fov:105,fp:true};
 const NAMES={up:'Andar para frente',down:'Andar para trás',left:'Andar para a esquerda',right:'Andar para a direita',run:'Correr (segurar)',fire:'Atirar',aim:'Mirar em 1ª pessoa (segurar)',climb:'Subir',duck:'Agachar / deslizar',reload:'Recarregar',pause:'Pausar',view:'Trocar 1ª / 3ª pessoa'};
-const fpOn=()=>conf.fp&&!$('wrap').classList.contains('toque');
+/* a câmera não muda com o toque: só o aparelho, o mouse, o teclado ou o controle decidem */
+let desk=!matchMedia('(pointer:coarse)').matches,lastTouch=-1e4;
+const fpOn=()=>conf.fp&&desk;
+/* depois de um toque o navegador imita o mouse; esses eventos são ignorados */
+const fantasma=()=>performance.now()-lastTouch<1200;
+const semToque=()=>{desk=true;$('wrap').classList.remove('toque')};
+for(const t of ['touchstart','touchmove','touchend','touchcancel'])addEventListener(t,()=>lastTouch=performance.now(),{capture:true,passive:true});
 const copy=o=>JSON.parse(JSON.stringify(o));let conf=copy(DEF);
 try{const d=JSON.parse(localStorage.getItem('rato-ctrl'));if(d)conf={...conf,...d,kb:{...DEF.kb,...d.kb},pad:{...DEF.pad,...d.pad}}}catch{}
 const save=()=>{try{localStorage.setItem('rato-ctrl',JSON.stringify(conf))}catch{}};
@@ -406,8 +412,8 @@ addEventListener('keydown',e=>{if(listen){stop(e);if(e.code=='Escape'){listen=nu
  if(isOpen())return;
  if(e.code=='Space'||(play&&!e.metaKey))e.preventDefault();if(!e.repeat)down(e.code)},true);
 addEventListener('keyup',e=>keys[e.code]=0);
-addEventListener('mousedown',e=>{if(listen&&listen.d=='kb'){if(e.button==0&&e.target.closest?.('#cfg label,#cfg button'))return;stop(e);listenAt=performance.now();assign('Mouse'+e.button)}else if(play&&!e.target.closest?.('button')){if(!document.pointerLockElement&&!$('wrap').classList.contains('toque'))travar();e.preventDefault();down('Mouse'+e.button)}},true);
-addEventListener('mousemove',e=>{mouseX=e.clientX/innerWidth;if(!play||Math.abs(e.movementX)>400||Math.abs(e.movementY)>400)return;$('wrap').classList.remove('toque');turn(e.movementX,e.movementY*(conf.inv?-1:1),.0038*conf.ms*(on('aim')?.6:1))});
+addEventListener('mousedown',e=>{if(fantasma())return;if(listen&&listen.d=='kb'){if(e.button==0&&e.target.closest?.('#cfg label,#cfg button'))return;stop(e);listenAt=performance.now();assign('Mouse'+e.button)}else if(play&&!e.target.closest?.('button')){if(!document.pointerLockElement&&!$('wrap').classList.contains('toque'))travar();e.preventDefault();down('Mouse'+e.button)}},true);
+addEventListener('mousemove',e=>{if(fantasma())return;mouseX=e.clientX/innerWidth;if(!play||Math.abs(e.movementX)>400||Math.abs(e.movementY)>400)return;if(e.movementX||e.movementY)semToque();turn(e.movementX,e.movementY*(conf.inv?-1:1),.0038*conf.ms*(on('aim')?.6:1))});
 addEventListener('mouseup',e=>{keys['Mouse'+e.button]=0;if(e.button>2)e.preventDefault()});
 addEventListener('contextmenu',e=>e.preventDefault());
 addEventListener('wheel',e=>{const c=e.deltaY<0?'WheelUp':'WheelDown';if(listen&&listen.d=='kb'){stop(e);assign(c)}else if(play){down(c);setTimeout(()=>keys[c]=0,150)}},{passive:false});
@@ -418,10 +424,10 @@ addEventListener('gamepadconnected',e=>aviso('🎮 Controle conectado: '+e.gamep
 function aviso(t,ms){const e=$('padmsg');clearTimeout(padTimer);e.textContent=t;e.style.display='';if(ms)padTimer=setTimeout(()=>e.style.display='none',ms)}
 addEventListener('touchstart',()=>$('wrap').classList.add('toque'),{passive:true});
 if(matchMedia('(pointer:coarse)').matches)$('wrap').classList.add('toque');
-addEventListener('keydown',()=>$('wrap').classList.remove('toque'));
+addEventListener('keydown',semToque);
 function pollPad(dt){let g=null;try{const all=[...navigator.getGamepads()].filter(p=>p&&p.connected);g=all.find(p=>p.buttons.some(b=>b.pressed))||all.find(p=>p.index===pollPad.i)||all.find(p=>p.mapping=='standard')||all[0];pollPad.i=g?.index}catch{if(!pollPad.err){pollPad.err=1;aviso('O navegador bloqueou o controle aqui. Abra o arquivo direto no Chrome.')}}
  if(!!g!=padOn){padOn=!!g;if(g)aviso('🎮 Controle conectado! Aperte A para jogar',3500);else{aviso('Controle desconectado',3500);if(play)openCfg()}}
- if(g&&(g.buttons.some(b=>b.pressed)||g.axes.some(v=>Math.abs(v)>.5)))$('wrap').classList.remove('toque');
+ if(g&&(g.buttons.some(b=>b.pressed)||g.axes.some(v=>Math.abs(v)>.5)))semToque();
  const now=g?g.buttons.map(b=>b.pressed||b.value>.4):[],hit=now.map((v,i)=>v&&!prev[i]);prev=now;pads=play?now:[];if(hit.includes(true))padUso=true;
  const dg=$('diag');if(dg)dg.textContent=g?`Detectado: ${g.id} | botões apertados: ${now.flatMap((v,i)=>v?[i]:[]).join(', ')||'nenhum'}`:'O navegador ainda não vê nenhum controle.';
  const ax=i=>{const v=padUso&&g?.axes[i]||0;return Math.abs(v)<.18?0:v};
@@ -554,7 +560,7 @@ function world(){
   root=M(T(-n[0]*n[2]*w,0,-n[1]*n[2]*w),rat),
   up=M(root,T(0,LIFT-.38*c-.14*sl+J.bob[0],0),T(0,.57,0),RX(.3*c+J.lean[0]-.12*w-1.2*sl+.28*sp),RY(rl*.35+Math.sin(P.walk)*.12*P.speed),RZ(J.roll[0]),T(0,-.57,0)),
   arms=M(up,T(0,1.3,0),RY(rl*.65+.75*sp),RX(.2*sp+.4*sl),RX(-1.1*Math.max(P.tuck||0,P.climb?1:0)-.75*w*(1-aim)*(P.load>0?0:1)+Math.sin(P.walk*2)*.07*P.speed),T(0,-1.3,0));
- const fp=pr===main&&(cam?.ads||0)>.5;
+ const fp=pr===main&&(cam?.ads||0)>.15;
  if(!fp){draw(body,M(up,T(0,1,0),S(breathe*.9,1,breathe*.92),T(0,-1,0)),tPlain,F);draw(faceM,M(up,T(0,1.03,-.72)),tPlain,{spec:.9,gloss:90});
  drawLegs(root,c,F);drawFace(M(up,T(0,1.03,-.72)));
  draw(tail,I(),tSkin,{spec:.3,gloss:20,bump:.02})} const t=P.load||0,k=J.kick[0],tilt=ease(0,.2,t)*(1-ease(1.4,RELOAD,t)),
