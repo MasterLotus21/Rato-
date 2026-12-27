@@ -98,6 +98,7 @@ canvas{display:block;width:100%;height:100%}
 #wrap.jogando #hud{display:flex}
 #wrap.jogando.toque #fire,#wrap.jogando.toque #climb,#wrap.jogando.toque #duck,#wrap.jogando.toque #reload,#wrap.jogando.toque #stick,#wrap.jogando.toque #gear{display:block}
 </style>
+<div id="travamsg" style="display:none;position:fixed;left:50%;bottom:24px;transform:translateX(-50%);padding:6px 14px;border-radius:20px;background:#000b;color:#f0cf85;font:600 13px system-ui;white-space:nowrap;pointer-events:none">Clique na tela para ativar o mouse</div>
 <div id="splash"><svg viewBox="0 0 130 95" fill="none" stroke="#f0cf85" stroke-width="2.5" stroke-linejoin="round">
 <path d="M65 8C50 28 50 55 65 76C80 55 80 28 65 8Z"/><path d="M65 76C40 74 24 54 26 28C46 34 60 52 65 76ZM65 76C90 74 106 54 104 28C84 34 70 52 65 76Z"/><path d="M65 78C42 90 18 80 6 58C28 52 52 60 65 78ZM65 78C88 90 112 80 124 58C102 52 78 60 65 78Z"/></svg>
 <b>MasterLotus</b><span>APRESENTA</span><small>Toque para pular</small></div>
@@ -403,7 +404,8 @@ addEventListener('keydown',e=>{if(listen){stop(e);if(e.code=='Escape'){listen=nu
  if(isOpen())return;
  if(e.code=='Space'||(play&&!e.metaKey))e.preventDefault();if(!e.repeat)down(e.code)},true);
 addEventListener('keyup',e=>keys[e.code]=0);
-addEventListener('mousedown',e=>{if(listen&&listen.d=='kb'){if(e.button==0&&e.target.closest?.('#cfg label,#cfg button'))return;stop(e);listenAt=performance.now();assign('Mouse'+e.button)}else if(play&&e.target==cv){e.preventDefault();down('Mouse'+e.button)}},true);
+addEventListener('mousedown',e=>{if(listen&&listen.d=='kb'){if(e.button==0&&e.target.closest?.('#cfg label,#cfg button'))return;stop(e);listenAt=performance.now();assign('Mouse'+e.button)}else if(play&&!e.target.closest?.('button')){if(!document.pointerLockElement&&!$('wrap').classList.contains('toque'))travar();e.preventDefault();down('Mouse'+e.button)}},true);
+addEventListener('mousemove',e=>{mouseX=e.clientX/innerWidth;if(!play)return;$('wrap').classList.remove('toque');turn(e.movementX,e.movementY*(conf.inv?-1:1),.0038*conf.ms*(on('aim')?.6:1))});
 addEventListener('mouseup',e=>{keys['Mouse'+e.button]=0;if(e.button>2)e.preventDefault()});
 addEventListener('contextmenu',e=>e.preventDefault());
 addEventListener('wheel',e=>{const c=e.deltaY<0?'WheelUp':'WheelDown';if(listen&&listen.d=='kb'){stop(e);assign(c)}else if(play){down(c);setTimeout(()=>keys[c]=0,150)}},{passive:false});
@@ -433,8 +435,7 @@ addEventListener('blur',()=>{for(const k in keys)keys[k]=0;mouseFire=firing=fals
 const turn=(dx,dy,k)=>{yaw-=dx*k;pitch=clamp(pitch+dy*k*.85,-.08,1.1)};
 cv.addEventListener('pointerdown',e=>{if(e.pointerType=='mouse'){try{cv.requestPointerLock()?.catch?.(()=>{})}catch{}return}
  const [px,py]=pt(e);if(px<cv.clientWidth*.45&&moveId===null){moveId=e.pointerId;origin=[px,py];$('stick').style.left=origin[0]+'px';$('stick').style.top=origin[1]+'px'}else if(lookId===null){lookId=e.pointerId;last=[px,py]}});
-addEventListener('pointermove',e=>{if(document.pointerLockElement){if(play)turn(e.movementX,e.movementY*(conf.inv?-1:1),.0035*conf.ms*(on('aim')?.6:1));return}
- if(e.pointerType=='mouse'){mouseX=e.clientX/innerWidth;$('wrap').classList.remove('toque');if(play)turn(e.movementX,e.movementY*(conf.inv?-1:1),.0042*conf.ms*(on('aim')?.6:1));return}
+addEventListener('pointermove',e=>{if(document.pointerLockElement||e.pointerType=='mouse')return;
  if(e.pointerId===moveId){const p=pt(e);let dx=(p[0]-origin[0])/45,dy=(p[1]-origin[1])/45;const l=Math.max(1,Math.hypot(dx,dy));mv.x=dx/l;mv.y=dy/l;$('knob').style.transform=`translate(${mv.x*34}px,${mv.y*34}px)`}
  if(e.pointerId===lookId){const p=pt(e);turn(p[0]-last[0],p[1]-last[1],.0095*(e.pointerType=='mouse'?conf.ms*.37:1));last=p}});
 const end=e=>{if(e.pointerId===moveId){moveId=null;mv.x=mv.y=0;$('knob').style.transform=''}if(e.pointerId===lookId)lookId=null};
@@ -568,7 +569,7 @@ function world(){
  for(const r of roaches){const m=M(T(r.x,0,r.z),RY(r.a),S(r.s)),o={spec:1.6,gloss:70,tint:r.hit>0?[4,3,2]:[1,1,1]};draw(roachB,m,tPlain,o);roachL.forEach((g,k)=>draw(g,M(m,RY(Math.sin(r.ph*7+k*Math.PI)*.22)),tPlain,o))}
  for(const c of pickups)draw(cheese,M(T(c.x,.15+Math.sin(time*3)*.08,c.z),RY(time),S(.9)),tCheese,{spec:.25,gloss:20,glow:.25,bump:.04});}
 function frame(now){
- const dt=Math.min(.05,(now-(frame.t||now))/1000);frame.t=now;time+=dt;pollPad(dt);$('wrap').style.cursor=play?'none':'';$('wrap').classList.toggle('jogando',play);if(play){update(dt);physics(dt);stepProps(dt);mood(dt)}
+ const dt=Math.min(.05,(now-(frame.t||now))/1000);frame.t=now;time+=dt;pollPad(dt);$('wrap').style.cursor=play?'none':'';$('wrap').classList.toggle('jogando',play);$('travamsg').style.display=play&&!document.pointerLockElement&&!$('wrap').classList.contains('toque')?'':'none';if(play){update(dt);physics(dt);stepProps(dt);mood(dt)}
  for(const b of bits){b.vy-=9*dt;b.x+=b.vx*dt;b.y=Math.max(.03,b.y+b.vy*dt);b.z+=b.vz*dt;b.l-=dt}bits=bits.filter(b=>b.l>0);
  flashI*=Math.exp(-dt*25);shake*=Math.exp(-dt*9);
  frame.ms=(frame.ms||16)*.95+Math.min(100,dt*1000||16)*.05;frame.n=(frame.n||0)+1;
