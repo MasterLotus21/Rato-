@@ -348,9 +348,9 @@ addEventListener('resize',()=>{if(innerWidth>innerHeight)rot=false;moveId=lookId
 $('rot').onclick=()=>{rot=!rot&&innerHeight>innerWidth;layout()};
 /* ---------- controles ---------- */
 const keys={},mv={x:0,y:0};let firing=false,mouseFire=false,moveId=null,lookId=null,origin,last;
-const DEF={kb:{up:'KeyW',down:'KeyS',left:'KeyA',right:'KeyD',run:'ShiftLeft',fire:'Mouse0',climb:'Space',duck:'KeyC',reload:'KeyR',pause:'KeyP'},
- pad:{fire:7,climb:0,duck:1,reload:2,run:4,pause:9},ms:1,ps:1,inv:false};
-const NAMES={up:'Andar para frente',down:'Andar para trás',left:'Andar para a esquerda',right:'Andar para a direita',run:'Correr (segurar)',fire:'Atirar',climb:'Subir',duck:'Agachar / deslizar',reload:'Recarregar',pause:'Pausar'};
+const DEF={kb:{up:'KeyW',down:'KeyS',left:'KeyA',right:'KeyD',run:'ShiftLeft',fire:'Mouse0',aim:'Mouse2',climb:'Space',duck:'KeyC',reload:'KeyR',pause:'KeyP'},
+ pad:{fire:7,aim:6,climb:0,duck:1,reload:2,run:4,pause:9},ms:1,ps:1,inv:false,assist:true};
+const NAMES={up:'Andar para frente',down:'Andar para trás',left:'Andar para a esquerda',right:'Andar para a direita',run:'Correr (segurar)',fire:'Atirar',aim:'Puxar a mira (segurar)',climb:'Subir',duck:'Agachar / deslizar',reload:'Recarregar',pause:'Pausar'};
 const copy=o=>JSON.parse(JSON.stringify(o));let conf=copy(DEF);
 try{const d=JSON.parse(localStorage.getItem('rato-ctrl'));if(d)conf={...conf,...d,kb:{...DEF.kb,...d.kb},pad:{...DEF.pad,...d.pad}}}catch{}
 const save=()=>{try{localStorage.setItem('rato-ctrl',JSON.stringify(conf))}catch{}};
@@ -369,13 +369,15 @@ function render(focus){const m=conf[tab],kb=tab=='kb';
  ${Object.keys(m).map(a=>`<label>${NAMES[a]}<button data-a="${a}" class="${listen&&listen.a==a?'on':''}">${listen&&listen.a==a?'…':label(m[a])}</button></label>`).join('')}
  <label>Sensibilidade ${kb?'do mouse':'da mira'}<input type="range" data-s="${kb?'ms':'ps'}" min="0.3" max="2.5" step="0.1" value="${conf[kb?'ms':'ps']}"></label>
  <label>Inverter mira vertical<button data-inv>${conf.inv?'Sim':'Não'}</button></label>
+ <label>Mira puxa para o inimigo<button data-as>${conf.assist?'Sim':'Não'}</button></label>
+ ${kb?'':'<p id="diag"></p>'}
  <p><button data-def>Restaurar padrão</button> <button data-x class="on">${resume?'Voltar ao jogo':'Voltar'}</button></p></div>`;
  if(focus)$('cfg').querySelector(`[data-a="${focus}"]`)?.focus()}
 function openCfg(){if(isOpen())return;resume=play;play=false;for(const k in keys)keys[k]=0;mouseFire=firing=false;document.exitPointerLock?.();$('cfg').style.display='block';render()}
 function closeCfg(){listen=null;$('cfg').style.display='none';play=resume;document.activeElement?.blur()}
 $('gear').onclick=e=>{e.currentTarget.blur();openCfg()};
 $('cfg').onclick=e=>{const b=e.target.closest('button');if(!b||performance.now()-listenAt<300)return;const d=b.dataset;
- if(d.t){tab=d.t;listen=null}else if(d.a){listen={d:tab,a:d.a}}else if('inv'in d)conf.inv=!conf.inv;else if('def'in d){conf=copy(DEF);listen=null}else if('x'in d){closeCfg();if(play)travar();return}save();render(d.a)};
+ if(d.t){tab=d.t;listen=null}else if(d.a){listen={d:tab,a:d.a}}else if('as'in d)conf.assist=!conf.assist;else if('inv'in d)conf.inv=!conf.inv;else if('def'in d){conf=copy(DEF);listen=null}else if('x'in d){closeCfg();if(play)travar();return}save();render(d.a)};
 $('cfg').oninput=e=>{conf[e.target.dataset.s]=+e.target.value;save()};
 const stop=e=>{e.preventDefault();e.stopImmediatePropagation()};
 addEventListener('keydown',e=>{if(listen){stop(e);if(e.code=='Escape'){listen=null;render()}else if(listen.d=='kb')assign(e.code);return}
@@ -387,16 +389,19 @@ addEventListener('mousedown',e=>{if(listen&&listen.d=='kb'){stop(e);listenAt=per
 addEventListener('mouseup',e=>{keys['Mouse'+e.button]=0;if(e.button>2)e.preventDefault()});
 addEventListener('contextmenu',e=>e.preventDefault());
 addEventListener('wheel',e=>{const c=e.deltaY<0?'WheelUp':'WheelDown';if(listen&&listen.d=='kb'){stop(e);assign(c)}else if(play){down(c);setTimeout(()=>keys[c]=0,150)}},{passive:false});
-let padOn=false,padTimer=0;
+let padOn=false,padTimer=0,mouseX=.5;
+addEventListener('gamepadconnected',e=>aviso('🎮 Controle conectado: '+e.gamepad.id.slice(0,30),3500));
 function aviso(t,ms){const e=$('padmsg');clearTimeout(padTimer);e.textContent=t;e.style.display='';if(ms)padTimer=setTimeout(()=>e.style.display='none',ms)}
 addEventListener('touchstart',()=>$('wrap').classList.remove('usapad'),{passive:true});
-function pollPad(dt){let g=null;try{g=[...navigator.getGamepads()].find(p=>p&&p.connected)}catch{if(!pollPad.err){pollPad.err=1;aviso('O navegador bloqueou o controle aqui. Abra o arquivo direto no Chrome.')}}
+function pollPad(dt){let g=null;try{const all=[...navigator.getGamepads()].filter(p=>p&&p.connected);g=all.find(p=>p.buttons.some(b=>b.pressed))||all.find(p=>p.index===pollPad.i)||all.find(p=>p.mapping=='standard')||all[0];pollPad.i=g?.index}catch{if(!pollPad.err){pollPad.err=1;aviso('O navegador bloqueou o controle aqui. Abra o arquivo direto no Chrome.')}}
  if(!!g!=padOn){padOn=!!g;if(g)aviso('🎮 Controle conectado! Aperte A para jogar',3500);else{aviso('Controle desconectado',3500);$('wrap').classList.remove('usapad');if(play)openCfg()}}
  if(g&&(g.buttons.some(b=>b.pressed)||g.axes.some(v=>Math.abs(v)>.5)))$('wrap').classList.add('usapad');
  const now=g?g.buttons.map(b=>b.pressed||b.value>.4):[],hit=now.map((v,i)=>v&&!prev[i]);prev=now;pads=play?now:[];
+ const dg=$('diag');if(dg)dg.textContent=g?`Detectado: ${g.id} | botões apertados: ${now.flatMap((v,i)=>v?[i]:[]).join(', ')||'nenhum'}`:'O navegador ainda não vê nenhum controle.';
+ if(play&&!document.pointerLockElement&&(mouseX<.03||mouseX>.97))turn(mouseX<.5?-1:1,0,dt*2.2);
  const ax=i=>{const v=g?.axes[i]||0;return Math.abs(v)<.18?0:v};
  pm.x=play?ax(0)+(now[15]?1:0)-(now[14]?1:0):0;pm.y=play?ax(1)+(now[13]?1:0)-(now[12]?1:0):0;
- if(play){turn(ax(2)*dt*3*conf.ps,ax(3)*dt*2*conf.ps*(conf.inv?-1:1),1);hit.forEach((h,i)=>{if(h)for(const a in conf.pad)if(conf.pad[a]===i)press(a)});return}
+ if(play){const k=on('aim')?.55:1;turn(ax(2)*k*dt*3*conf.ps,ax(g&&g.mapping!='standard'&&g.axes.length>5?5:3)*dt*2*conf.ps*(conf.inv?-1:1),1);hit.forEach((h,i)=>{if(h)for(const a in conf.pad)if(conf.pad[a]===i)press(a)});return}
  const i=hit.indexOf(true);if(i<0)return;
  if(listen){if(listen.d=='pad')assign(i);return}
  if(!isOpen()){if(i==0||i==9){skip();$('go').click()}if(i==8||i==3)openCfg();return}
@@ -406,9 +411,10 @@ function pollPad(dt){let g=null;try{g=[...navigator.getGamepads()].find(p=>p&&p.
  else if(i==0&&n>=0){const a=el.dataset.a,t=el.dataset.t;el.click();if(!a)$('cfg').querySelector(t?`[data-t="${t}"]`:'button')?.focus()}}
 addEventListener('blur',()=>{for(const k in keys)keys[k]=0;mouseFire=firing=false});
 const turn=(dx,dy,k)=>{yaw-=dx*k;pitch=clamp(pitch+dy*k*.85,-.08,1.1)};
-cv.addEventListener('pointerdown',e=>{if(e.pointerType=='mouse'){try{cv.requestPointerLock()?.catch?.(()=>{})}catch{}if(lookId===null){lookId=e.pointerId;last=pt(e)}return}
+cv.addEventListener('pointerdown',e=>{if(e.pointerType=='mouse'){try{cv.requestPointerLock()?.catch?.(()=>{})}catch{}return}
  const [px,py]=pt(e);if(px<cv.clientWidth*.45&&moveId===null){moveId=e.pointerId;origin=[px,py];$('stick').style.left=origin[0]+'px';$('stick').style.top=origin[1]+'px'}else if(lookId===null){lookId=e.pointerId;last=[px,py]}});
-addEventListener('pointermove',e=>{if(document.pointerLockElement){if(play)turn(e.movementX,e.movementY*(conf.inv?-1:1),.0035*conf.ms);return}
+addEventListener('pointermove',e=>{if(document.pointerLockElement){if(play)turn(e.movementX,e.movementY*(conf.inv?-1:1),.0035*conf.ms*(on('aim')?.6:1));return}
+ if(e.pointerType=='mouse'){mouseX=e.clientX/innerWidth;$('wrap').classList.add('usapad');if(play)turn(e.movementX,e.movementY*(conf.inv?-1:1),.0042*conf.ms*(on('aim')?.6:1));return}
  if(e.pointerId===moveId){const p=pt(e);let dx=(p[0]-origin[0])/45,dy=(p[1]-origin[1])/45;const l=Math.max(1,Math.hypot(dx,dy));mv.x=dx/l;mv.y=dy/l;$('knob').style.transform=`translate(${mv.x*34}px,${mv.y*34}px)`}
  if(e.pointerId===lookId){const p=pt(e);turn(p[0]-last[0],p[1]-last[1],.0095*(e.pointerType=='mouse'?conf.ms*.37:1));last=p}});
 const end=e=>{if(e.pointerId===moveId){moveId=null;mv.x=mv.y=0;$('knob').style.transform=''}if(e.pointerId===lookId)lookId=null};
@@ -466,7 +472,7 @@ function update(dt){
  /* corrida, embalo e deslize */
  if(duck&&(-mv.y>.85||(on('run')&&iy>0)))setDuck(false);
  if(P.queue>0){P.queue-=dt;startSlide()}
- const mag=Math.hypot(ix,iy),run=iy>.6&&!duck&&!(firing||mouseFire)&&((-mv.y>.85)||on('run'));
+ const mag=Math.hypot(ix,iy),run=iy>.6&&!duck&&!on('aim')&&!(firing||mouseFire)&&((-mv.y>.85)||on('run'));
  P.run=run&&mag>.5;P.slcd=(P.slcd||0)-dt;P.vx??=0;P.vz??=0;
  if(P.slide>0){P.slide-=dt;const f=Math.exp(-dt*1.6);P.vx*=f;P.vz*=f;if(R()<dt*30)burst(P.x,P.y+.05,P.z,[.55,.42,.28],1)}
  else{const v=P.run?7.4:4.3-2.1*(P.c||0),k=1-Math.exp(-dt*(mag?9:14));P.vx+=((fx*iy-fz*ix)*v-P.vx)*k;P.vz+=((fz*iy+fx*ix)*v-P.vz)*k}
@@ -476,6 +482,7 @@ function update(dt){
  const cv2=P.speed<(P.w>.5?.35:.1)&&!P.air&&!P.climb?nearCover():null;let face2=goal,rel=0;
  if(cv2){P.n=cv2;face2=Math.atan2(cv2[0],cv2[1]);
   if(shooting){const r=Math.atan2(Math.sin(yaw-face2),Math.cos(yaw-face2));if(Math.abs(r)>2.4)face2=yaw}}
+ if(on('aim')&&!P.climb){face2=yaw;if(conf.assist){let best=.45,dif=0;for(const r of roaches){const d=Math.atan2(Math.sin(Math.atan2(r.x-P.x,r.z-P.z)-yaw),Math.cos(Math.atan2(r.x-P.x,r.z-P.z)-yaw));if(Math.abs(d)<best&&!(r.hp<=0)){best=Math.abs(d);dif=d}}yaw+=dif*Math.min(1,dt*7)}}
  if(!P.climb)heading+=Math.atan2(Math.sin(face2-heading),Math.cos(face2-heading))*(1-Math.exp(-dt*(shooting&&!cv2?30:12)));
  const mzx=P.x+Math.sin(heading)*1.1,mzz=P.z+Math.cos(heading)*1.1,blocked=!cv2&&(Math.abs(mzx)>A-.2||Math.abs(mzz)>A-.2||solids.some(so=>so[3].h>P.y+1&&surf(so,mzx,mzz).d<0));
  P.tuck=(P.tuck||0)+((blocked?1:0)-(P.tuck||0))*Math.min(1,dt*14);
@@ -550,12 +557,12 @@ function frame(now){
  if(menu){const a=yaw-2.2+Math.sin(time*.3)*.35;eye=[P.x+Math.sin(a)*3.3,1.6,P.z+Math.cos(a)*3.3];at=[P.x,.35,P.z]}
  else{cam=cam||{yaw,pitch,x:P.x,y:P.y,z:P.z};const k=1-Math.exp(-dt*14),f=1-Math.exp(-dt*7);
   cam.yaw+=(yaw-cam.yaw)*k;cam.pitch+=(pitch-cam.pitch)*k;cam.x+=(P.x-cam.x)*f;cam.y+=(P.y-cam.y)*f;cam.z+=(P.z-cam.z)*f;
-  const d=6.4,c=Math.cos(cam.pitch)*d,cx=Math.sin(cam.yaw),cz=Math.cos(cam.yaw);eye=[clamp(cam.x-cx*c,-A+.4,A-.4),Math.max(.45,1.3+Math.sin(cam.pitch)*d+cam.y*.9),clamp(cam.z-cz*c,-A+.4,A-.4)];at=[cam.x+cx*3.5+(R()-.5)*shake,1.1+cam.y*.9+(R()-.5)*shake,cam.z+cz*3.5];for(const v of [eye,at]){v[0]=clamp(v[0]-cz*1.1,-A+.4,A-.4);v[2]=clamp(v[2]+cx*1.1,-A+.4,A-.4)}}
+  cam.ads=(cam.ads||0)+((on('aim')?1:0)-(cam.ads||0))*f*1.6;const d=6.4-2.6*cam.ads,c=Math.cos(cam.pitch)*d,cx=Math.sin(cam.yaw),cz=Math.cos(cam.yaw);eye=[clamp(cam.x-cx*c,-A+.4,A-.4),Math.max(.45,1.3+Math.sin(cam.pitch)*d+cam.y*.9),clamp(cam.z-cz*c,-A+.4,A-.4)];at=[cam.x+cx*3.5+(R()-.5)*shake,1.1+cam.y*.9+(R()-.5)*shake,cam.z+cz*3.5];for(const v of [eye,at]){v[0]=clamp(v[0]-cz*1.1,-A+.4,A-.4);v[2]=clamp(v[2]+cx*1.1,-A+.4,A-.4)}}
  const L=norm([.45,.8,.35]),LM=mul(ortho(24,1,70),look([L[0]*34,L[1]*34,L[2]*34],[0,0,0]));
  gl.enable(gl.DEPTH_TEST);gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);gl.viewport(0,0,SMS,SMS);gl.clear(gl.DEPTH_BUFFER_BIT);
  pr=depth;gl.useProgram(pr.p);gl.uniformMatrix4fv(pr.u('VP'),false,LM);gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(1.5,2);world();gl.disable(gl.POLYGON_OFFSET_FILL);
  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,W,H);gl.clearColor(.03,.022,.02,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
- pr=main;gl.useProgram(pr.p);const asp=W/H,fov=(asp<1?1.35:1.05)+.13*(P.sp||0)+.16*(P.sl||0);
+ pr=main;gl.useProgram(pr.p);const asp=W/H,fov=(asp<1?1.35:1.05)+.13*(P.sp||0)+.16*(P.sl||0)-.3*(cam?.ads||0);
  gl.uniformMatrix4fv(pr.u('VP'),false,mul(persp(fov,asp,.1,80),look(eye,at)));gl.uniformMatrix4fv(pr.u('LM'),false,LM);gl.uniform1i(pr.u('T'),0);gl.uniform1i(pr.u('SM'),1);gl.uniform3fv(pr.u('eye'),eye);gl.uniform3fv(pr.u('lamp'),LAMP);gl.uniform1f(pr.u('furLen'),1);
  gl.uniform3f(pr.u('flash'),P.x+Math.sin(heading)*.9,P.y+1.45,P.z+Math.cos(heading)*.9);gl.uniform1f(pr.u('flashI'),flashI);
  world();
