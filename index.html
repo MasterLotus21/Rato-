@@ -370,12 +370,14 @@ const keys={},mv={x:0,y:0};let firing=false,mouseFire=false,moveId=null,lookId=n
 const DEF={kb:{up:'KeyW',down:'KeyS',left:'KeyA',right:'KeyD',run:'ShiftLeft',fire:'Mouse0',aim:'Mouse2',climb:'Space',duck:'KeyC',reload:'KeyR',pause:'KeyP',view:'KeyV'},
  pad:{fire:7,aim:6,climb:0,duck:1,reload:2,run:4,pause:9,view:11},ms:1,ps:1,inv:false,assist:true,fov:105,fp:true};
 const NAMES={up:'Andar para frente',down:'Andar para trás',left:'Andar para a esquerda',right:'Andar para a direita',run:'Correr (segurar)',fire:'Atirar',aim:'Mirar em 1ª pessoa (segurar)',climb:'Subir',duck:'Agachar / deslizar',reload:'Recarregar',pause:'Pausar',view:'Trocar 1ª / 3ª pessoa'};
-/* a câmera não muda com o toque: só o aparelho, o mouse, o teclado ou o controle decidem */
-let desk=!matchMedia('(pointer:coarse)').matches,lastTouch=-1e4;
-const fpOn=()=>conf.fp&&desk;
-/* depois de um toque o navegador imita o mouse; esses eventos são ignorados */
-const fantasma=()=>performance.now()-lastTouch<1200;
-const semToque=()=>{desk=true;$('wrap').classList.remove('toque')};
+/* HUD de toque só em celular e tablet. No computador ela nunca aparece, mesmo que o navegador acuse um toque.
+   Se um celular usar mouse ou teclado, também passa para o modo computador e fica nele. */
+let pc=!(/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1));
+let lastTouch=-1e4;
+const fpOn=()=>conf.fp&&pc;
+/* depois de um toque o celular imita o mouse; esses eventos são ignorados */
+const fantasma=()=>!pc&&performance.now()-lastTouch<1200;
+function semToque(){if(!pc){pc=true;moveId=lookId=null;mv.x=mv.y=0;firing=false;taps.clear()}$('wrap').classList.remove('toque')}
 for(const t of ['touchstart','touchmove','touchend','touchcancel'])addEventListener(t,()=>lastTouch=performance.now(),{capture:true,passive:true});
 const copy=o=>JSON.parse(JSON.stringify(o));let conf=copy(DEF);
 try{const d=JSON.parse(localStorage.getItem('rato-ctrl'));if(d)conf={...conf,...d,kb:{...DEF.kb,...d.kb},pad:{...DEF.pad,...d.pad}}}catch{}
@@ -422,8 +424,8 @@ let padUso=false;
 for(const t of ['mousemove','mousedown','keydown'])addEventListener(t,()=>padUso=false,true);
 addEventListener('gamepadconnected',e=>aviso('🎮 Controle conectado: '+e.gamepad.id.slice(0,30),3500));
 function aviso(t,ms){const e=$('padmsg');clearTimeout(padTimer);e.textContent=t;e.style.display='';if(ms)padTimer=setTimeout(()=>e.style.display='none',ms)}
-addEventListener('touchstart',()=>$('wrap').classList.add('toque'),{passive:true});
-if(matchMedia('(pointer:coarse)').matches)$('wrap').classList.add('toque');
+addEventListener('touchstart',()=>{if(!pc)$('wrap').classList.add('toque')},{passive:true});
+if(!pc)$('wrap').classList.add('toque');
 addEventListener('keydown',semToque);
 function pollPad(dt){let g=null;try{const all=[...navigator.getGamepads()].filter(p=>p&&p.connected);g=all.find(p=>p.buttons.some(b=>b.pressed))||all.find(p=>p.index===pollPad.i)||all.find(p=>p.mapping=='standard')||all[0];pollPad.i=g?.index}catch{if(!pollPad.err){pollPad.err=1;aviso('O navegador bloqueou o controle aqui. Abra o arquivo direto no Chrome.')}}
  if(!!g!=padOn){padOn=!!g;if(g)aviso('🎮 Controle conectado! Aperte A para jogar',3500);else{aviso('Controle desconectado',3500);if(play)openCfg()}}
@@ -442,9 +444,9 @@ function pollPad(dt){let g=null;try{const all=[...navigator.getGamepads()].filte
  else if(i==0&&n>=0){const a=el.dataset.a,t=el.dataset.t;el.click();if(!a)$('cfg').querySelector(t?`[data-t="${t}"]`:'button')?.focus()}}
 addEventListener('blur',()=>{for(const k in keys)keys[k]=0;mouseFire=firing=false});
 const turn=(dx,dy,k)=>{yaw-=dx*k;pitch=clamp(pitch+dy*k*.85,-.08,1.1)};
-cv.addEventListener('pointerdown',e=>{if(e.pointerType=='mouse'){try{cv.requestPointerLock()?.catch?.(()=>{})}catch{}return}
+cv.addEventListener('pointerdown',e=>{if(pc||e.pointerType=='mouse'){try{cv.requestPointerLock()?.catch?.(()=>{})}catch{}return}
  const [px,py]=pt(e);if(px<cv.clientWidth*.45&&moveId===null){moveId=e.pointerId;origin=[px,py];$('stick').style.left=origin[0]+'px';$('stick').style.top=origin[1]+'px'}else if(lookId===null){lookId=e.pointerId;last=[px,py]}});
-addEventListener('pointermove',e=>{if(document.pointerLockElement||e.pointerType=='mouse')return;
+addEventListener('pointermove',e=>{if(pc||document.pointerLockElement||e.pointerType=='mouse')return;
  if(e.pointerId===moveId){const p=pt(e);let dx=(p[0]-origin[0])/45,dy=(p[1]-origin[1])/45;const l=Math.max(1,Math.hypot(dx,dy));mv.x=dx/l;mv.y=dy/l;$('knob').style.transform=`translate(${mv.x*34}px,${mv.y*34}px)`}
  if(e.pointerId===lookId){const p=pt(e);turn(p[0]-last[0],p[1]-last[1],.0095*(e.pointerType=='mouse'?conf.ms*.37:1));last=p}});
 const end=e=>{if(e.pointerId===moveId){moveId=null;mv.x=mv.y=0;$('knob').style.transform=''}if(e.pointerId===lookId)lookId=null};
@@ -462,7 +464,7 @@ function pressDuck(){if(wantsRun()){setDuck(false);P.queue=.4;startSlide()}else 
 $('duck').addEventListener('pointerdown',pressDuck);
 /* toque rápido na tela durante a corrida = deslizar */
 const taps=new Map();
-cv.addEventListener('pointerdown',e=>{if(e.pointerType!='mouse'&&e.pointerId!==moveId)taps.set(e.pointerId,[e.timeStamp,e.clientX,e.clientY])});
+cv.addEventListener('pointerdown',e=>{if(!pc&&e.pointerType!='mouse'&&e.pointerId!==moveId)taps.set(e.pointerId,[e.timeStamp,e.clientX,e.clientY])});
 addEventListener('pointerup',e=>{const t=taps.get(e.pointerId);taps.delete(e.pointerId);if(t&&wantsRun()&&e.timeStamp-t[0]<280&&Math.hypot(e.clientX-t[1],e.clientY-t[2])<18)pressDuck()});
 addEventListener('pointercancel',e=>taps.delete(e.pointerId));
 
@@ -470,7 +472,7 @@ addEventListener('pointercancel',e=>taps.delete(e.pointerId));
 function hidden(r){if(!(P.c>.6||(P.w>.6&&!(P.hold>0))))return false;const dx=r.x-P.x,dz=r.z-P.z,d=Math.hypot(dx,dz);if(d<1.3)return false;
  return solids.some(([x,z,s])=>{const t=clamp(((x-P.x)*dx+(z-P.z)*dz)/(d*d),0,1);return Math.hypot(x-P.x,z-P.z)<s+1.7&&Math.hypot(P.x+dx*t-x,P.z+dz*t-z)<s*.95})}
 
-const travar=()=>{if(matchMedia('(pointer:fine)').matches)try{cv.requestPointerLock({unadjustedMovement:true})?.catch?.(()=>cv.requestPointerLock()?.catch?.(()=>{}))}catch{}};
+const travar=()=>{if(pc)try{cv.requestPointerLock({unadjustedMovement:true})?.catch?.(()=>cv.requestPointerLock()?.catch?.(()=>{}))}catch{}};
 document.addEventListener('pointerlockchange',()=>{if(!document.pointerLockElement&&play)openCfg()});
 $('go').onclick=e=>{try{ac=ac||new AudioContext();ac.resume()}catch{}if(P.hp<=0||!wave){reset();newWave()}play=true;$('menu').style.display='none';e?.currentTarget?.blur();if(e?.isTrusted)travar()};
 /* ---------- abertura e créditos ---------- */
