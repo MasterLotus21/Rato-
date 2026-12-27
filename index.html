@@ -63,7 +63,7 @@ canvas{display:block;width:100%;height:100%}
 <div id="cross"></div>
 <div id="stick"><div id="knob"></div></div>
 <button id="climb">SUBIR</button><button id="duck">AGACHAR</button><button id="reload">PENTE</button><button id="fire">ATIRAR</button>
-<div id="menu"><div class="studio">MASTERLOTUS</div><h1 id="title">Rato Atirador</h1><div class="by">Um jogo de Carlos Pereira Sales</div><p id="msg">As baratas invadiram o porão.<br>Celular: polegar esquerdo anda, arraste à direita para mirar.<br>PC: WASD, mouse, clique atira, espaço sobe nas caixas, Shift corre, C agacha ou desliza,<br>no celular empurre o analógico todo pra frente para correr, R troca o pente.<br>Agache atrás das caixas para se esconder.<br>Pegue o queijo para recuperar vida.</p><button id="go">Jogar</button><button id="credBtn">Créditos</button></div>
+<div id="menu"><div class="studio">MASTERLOTUS</div><h1 id="title">Rato Atirador</h1><div class="by">Um jogo de Carlos Pereira Sales</div><p id="msg">As baratas invadiram o porão.<br>Celular: polegar esquerdo anda, arraste à direita para mirar.<br>PC: WASD, mouse, clique atira, espaço sobe nas caixas, Shift corre, C agacha; correndo, toque na tela para deslizar,<br>no celular empurre o analógico todo pra frente para correr, R troca o pente.<br>Agache atrás das caixas para se esconder.<br>Pegue o queijo para recuperar vida.</p><button id="go">Jogar</button><button id="credBtn">Créditos</button></div>
 <div id="cred"><h2>MASTERLOTUS</h2>
 <p><i>CRIAÇÃO E DIREÇÃO</i>Carlos Pereira Sales</p>
 <p><i>ASSISTENTE DE DESENVOLVIMENTO</i>Claude, IA da Anthropic</p>
@@ -325,7 +325,7 @@ function shot(){if(!ac)return;
    if(t>.085)v+=lo*Math.exp(-(t-.085)/.05)*.7;
    d[i]=Math.tanh(v*1.7)*Math.min(1,(n-i)/(sr*.05))}
   akOut=ac.createDynamicsCompressor();akOut.connect(ac.destination)}
- const src=ac.createBufferSource(),g=ac.createGain();src.buffer=akBuf;src.playbackRate.value=.95+R()*.1;g.gain.value=.5;src.connect(g).connect(akOut);src.start()}
+ const src=ac.createBufferSource(),g=ac.createGain();src.buffer=akBuf;src.playbackRate.value=.95+R()*.1;g.gain.value=.16;src.connect(g).connect(akOut);src.start()}
 function sound(f,d,v,type='square'){if(!ac)return;const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(40,t+d);g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(ac.destination);o.start();o.stop(t+d)}
 /* ---------- orientação ---------- */
 let rot=false;
@@ -353,8 +353,16 @@ $('reload').addEventListener('pointerdown',reload);addEventListener('keydown',e=
 $('climb').addEventListener('pointerdown',startClimb);addEventListener('keydown',e=>{if(e.code=='Space'&&!e.repeat)startClimb()});
 let duck=false;
 const setDuck=v=>{duck=v;$('duck').textContent=v?'LEVANTAR':'AGACHAR'};
-function pressDuck(){if(play&&P.run&&!P.air&&!P.climb&&!(P.slide>0)&&P.slcd<=0){P.slide=.8;P.slcd=1.3;const v=Math.hypot(P.vx,P.vz)||1;P.vx*=11/v;P.vz*=11/v;setDuck(true);sound(170,.5,.07,'sawtooth')}else{P.slide=0;setDuck(!duck)}}
+const wantsRun=()=>P.slide>0||P.run||-mv.y>.6||keys.ShiftLeft||keys.ShiftRight;
+function startSlide(){if(!play||P.air||P.climb||P.slide>0||P.slcd>0)return;const v=Math.hypot(P.vx,P.vz);if(v<3)return;P.queue=0;P.slide=.75;P.slcd=.95;P.vx*=11/v;P.vz*=11/v;setDuck(false)}
+/* correndo, o botão nunca agacha: só desliza (ou guarda o toque para o próximo) */
+function pressDuck(){if(wantsRun()){setDuck(false);P.queue=.4;startSlide()}else setDuck(!duck)}
 $('duck').addEventListener('pointerdown',pressDuck);
+/* toque rápido na tela durante a corrida = deslizar */
+const taps=new Map();
+cv.addEventListener('pointerdown',e=>{if(e.pointerType!='mouse'&&e.pointerId!==moveId)taps.set(e.pointerId,[e.timeStamp,e.clientX,e.clientY])});
+addEventListener('pointerup',e=>{const t=taps.get(e.pointerId);taps.delete(e.pointerId);if(t&&wantsRun()&&e.timeStamp-t[0]<280&&Math.hypot(e.clientX-t[1],e.clientY-t[2])<18)pressDuck()});
+addEventListener('pointercancel',e=>taps.delete(e.pointerId));
 addEventListener('keydown',e=>{if(e.code=='KeyC'&&!e.repeat)pressDuck()});
 /* há caixa/lata perto do rato entre ele e a barata? */
 function hidden(r){if(!(P.c>.6||(P.w>.6&&!(P.hold>0))))return false;const dx=r.x-P.x,dz=r.z-P.z,d=Math.hypot(dx,dz);if(d<1.3)return false;
@@ -388,6 +396,8 @@ function update(dt){
  const l=Math.max(1,Math.hypot(ix,iy));ix/=l;iy/=l;
  if(P.climb){stepClimb(dt)}else{
  /* corrida, embalo e deslize */
+ if(duck&&(-mv.y>.85||((keys.ShiftLeft||keys.ShiftRight)&&iy>0)))setDuck(false);
+ if(P.queue>0){P.queue-=dt;startSlide()}
  const mag=Math.hypot(ix,iy),run=iy>.6&&!duck&&!(firing||mouseFire||keys.KeyF)&&((-mv.y>.85)||keys.ShiftLeft||keys.ShiftRight);
  P.run=run&&mag>.5;P.slcd=(P.slcd||0)-dt;P.vx??=0;P.vz??=0;
  if(P.slide>0){P.slide-=dt;const f=Math.exp(-dt*1.6);P.vx*=f;P.vz*=f;if(R()<dt*30)burst(P.x,P.y+.05,P.z,[.55,.42,.28],1)}
